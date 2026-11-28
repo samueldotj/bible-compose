@@ -1,8 +1,8 @@
 //! Project folder discovery, book identification and asset resolution.
 //!
-//! Discovery is P1.3: a recursive scan that identifies each book from its
-//! `\id` marker rather than its filename, refuses to guess between duplicates,
-//! and never descends into a directory a previous build wrote.
+//! Discovery is P1.3: a scan of the project folder — not the folders inside
+//! it — that identifies each book from its `\id` marker rather than its
+//! filename and refuses to guess between duplicates.
 //!
 //! **Nothing in this crate opens a `.usfm` file for writing.** BLD-004 asks
 //! that a build not overwrite its source, and an architecture with no write

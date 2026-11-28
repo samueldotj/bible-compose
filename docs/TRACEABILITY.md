@@ -18,7 +18,7 @@ PDF's name is derived from the publication's, and it was always `bible.pdf`.
 | Requirement | | Verified by |
 |---|---|---|
 | **PRJ-001** | The application shall allow the user to open a folder as a BibleCompose project. | [`a_project_of_one_book_is_a_project`](../crates/biblecompose-project/tests/discovery.rs) (+1 more) |
-| **PRJ-002** | The application shall recursively discover .usfm and .sfm files in the selected project… | [`nested_directories_are_discovered_without_registration`](../crates/biblecompose-project/tests/discovery.rs) |
+| **PRJ-002** | The application shall discover .usfm and .sfm files directly in the selected project folder… | [`folders_inside_the_project_are_not_scanned`](../crates/biblecompose-project/tests/discovery.rs) |
 | **PRJ-003** | Each Scripture file shall be identified primarily from its USFM \id marker, not from fi… | [`a_title_page_and_a_copyright_page_precede_the_scripture`](../crates/biblecompose-app/tests/front_matter.rs) (+2 more) |
 | **PRJ-004** | The application shall detect duplicate canonical book IDs and block PDF generation unti… | [`two_files_claiming_one_book_block_the_build`](../crates/biblecompose-project/tests/discovery.rs) (+2 more) |
 | **PRJ-005** | The application shall support projects containing a subset of Bible books. | [`a_project_of_one_book_is_a_project`](../crates/biblecompose-project/tests/discovery.rs) (+2 more) |

@@ -38,19 +38,27 @@ fn a_renamed_file_still_loads_as_the_book_it_declares() {
     assert_eq!(d.books[0].book.as_str(), "MAT");
 }
 
-/// PRJ-002.
+/// PRJ-002. Only the project folder itself is scanned. A `backup/` or
+/// `drafts/` folder of old copies is common, and scanning it would make every
+/// book in it a duplicate of the one beside it.
 #[test]
-fn nested_directories_are_discovered_without_registration() {
+fn folders_inside_the_project_are_not_scanned() {
     let p = project(&[
-        ("books/nt/41-matthew.usfm", "\\id MAT\n"),
-        ("books/ot/genesis.SFM", "\\id GEN\n"),
+        ("41-matthew.usfm", "\\id MAT\n"),
+        ("genesis.SFM", "\\id GEN\n"),
+        ("backup/41-matthew.usfm", "\\id MAT\n"),
+        ("books/nt/john.usfm", "\\id JHN\n"),
     ]);
     let d = discover(&p.root);
 
     assert!(!d.blocked(), "{:?}", codes(&d));
     let found: Vec<&str> = d.books.iter().map(|b| b.book.as_str()).collect();
-    // Canonical order, not directory order — GEN was found second.
+    // Canonical order, not directory order.
     assert_eq!(found, ["GEN", "MAT"]);
+    assert_eq!(
+        biblecompose_project::discovery::scripture_files(&p.root),
+        [p.root.join("41-matthew.usfm"), p.root.join("genesis.SFM")]
+    );
 }
 
 /// PRJ-004. Blocking rather than choosing is the whole point: either file
@@ -58,8 +66,8 @@ fn nested_directories_are_discovered_without_registration() {
 #[test]
 fn two_files_claiming_one_book_block_the_build() {
     let p = project(&[
-        ("draft/mat.usfm", "\\id MAT\n"),
-        ("final/mat.usfm", "\\id MAT\n"),
+        ("mat-draft.usfm", "\\id MAT\n"),
+        ("mat-final.usfm", "\\id MAT\n"),
     ]);
     let d = discover(&p.root);
 

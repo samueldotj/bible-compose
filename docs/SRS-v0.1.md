@@ -214,7 +214,7 @@ MyBible/
 | ID | Requirement | Priority | Acceptance / Verification |
 |---|---|---|---|
 | PRJ-001 | The application shall allow the user to open a folder as a BibleCompose project. | MUST | Open Folder selects a directory and initiates discovery. |
-| PRJ-002 | The application shall recursively discover .usfm and .sfm files in the selected project folder unless excluded by configuration. | MUST | Nested books/ folder is detected without manual file registration. |
+| PRJ-002 | The application shall discover .usfm and .sfm files directly in the selected project folder, without descending into folders inside it. | MUST | Files in the project folder are detected without manual file registration; a copy in a `backup/` subfolder is not. |
 | PRJ-003 | Each Scripture file shall be identified primarily from its USFM \id marker, not from filename alone. | MUST | A renamed MAT file still loads as MAT when \id MAT is present. |
 | PRJ-004 | The application shall detect duplicate canonical book IDs and block PDF generation until the ambiguity is resolved. | MUST | Two files declaring \id MAT produce a blocking diagnostic. |
 | PRJ-005 | The application shall support projects containing a subset of Bible books. | MUST | A project containing only JHN builds successfully. |
@@ -742,7 +742,7 @@ The first shippable milestone should prove the complete architecture rather than
 ### 17.1 MVP Must Include
 
 - Rust desktop GUI and project-folder opening.
-- Recursive USFM discovery and book identification.
+- USFM discovery in the project folder and book identification.
 - Core USFM parser with source locations and diagnostics.
 - Built-in settings and styles.
 - Optional biblecompose.toml and styles.toml overrides.

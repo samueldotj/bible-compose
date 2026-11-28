@@ -28,13 +28,12 @@ use camino::{Utf8Path, Utf8PathBuf};
 /// wrote them uppercase for years and those files are still in circulation.
 const SCRIPTURE_EXTENSIONS: [&str; 2] = ["usfm", "sfm"];
 
-/// Directory names never descended into.
-///
-/// PRJ-006. `output/` and `.biblecompose/` hold what a *previous* build
-/// produced; discovering them would feed the build its own output. The others
-/// are here because a project folder is usually also a working directory, and
-/// a `.git` object store full of loose files is a slow way to find nothing.
-const EXCLUDED_DIRS: [&str; 5] = ["output", ".biblecompose", ".git", "node_modules", "target"];
+// PRJ-002, PRJ-006: only the project folder itself is scanned, never a folder
+// inside it. A project folder collects `backup/`, `old/` and `drafts/` copies
+// of its books, and every one of them would claim a book already claimed —
+// PRJ-004's duplicate error, for files nobody meant as input. Not descending
+// also keeps `output/` and `.biblecompose/`, where a previous build wrote,
+// from feeding the build its own output.
 
 /// One Scripture file, identified.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,7 +63,7 @@ impl Discovery {
     }
 }
 
-/// Scan `root` recursively for Scripture files and identify each one.
+/// Scan `root` — not the folders inside it — for Scripture files and identify each one.
 pub fn discover(root: &Utf8Path) -> Discovery {
     let mut diagnostics = Diagnostics::new();
     let mut files = Vec::new();
@@ -201,38 +200,31 @@ pub fn scripture_files(root: &Utf8Path) -> Vec<Utf8PathBuf> {
 ///
 /// What a new project is warned about (PRJ-001): a project folder is expected
 /// to hold USFM and nothing else, so anything more is worth saying before the
-/// folder becomes one. Skipped as [`discover`] skips them — the excluded
-/// directories — plus dot files and the two files Windows leaves in folders on
-/// its own, because nobody put those there and nobody can act on hearing of
-/// them.
+/// folder becomes one. Folders inside it are not looked into, as [`discover`]
+/// does not look into them; dot files and the two files Windows leaves in
+/// folders on its own are skipped, because nobody put those there and nobody
+/// can act on hearing of them.
 pub fn other_files(root: &Utf8Path) -> Vec<Utf8PathBuf> {
     const SYSTEM_FILES: [&str; 2] = ["desktop.ini", "thumbs.db"];
 
-    fn visit(dir: &Utf8Path, out: &mut Vec<Utf8PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir.as_std_path()) else {
-            return;
+    let Ok(entries) = std::fs::read_dir(root.as_std_path()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let Ok(path) = Utf8PathBuf::from_path_buf(entry.path()) else {
+            continue;
         };
-        for entry in entries.flatten() {
-            let Ok(path) = Utf8PathBuf::from_path_buf(entry.path()) else {
-                continue;
-            };
-            let name = path.file_name().unwrap_or_default();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                if !EXCLUDED_DIRS.contains(&name) {
-                    visit(&path, out);
-                }
-                continue;
-            }
-            let system =
-                name.starts_with('.') || SYSTEM_FILES.iter().any(|s| name.eq_ignore_ascii_case(s));
-            if !system && !is_scripture(&path) {
-                out.push(path);
-            }
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let name = path.file_name().unwrap_or_default();
+        let system =
+            name.starts_with('.') || SYSTEM_FILES.iter().any(|s| name.eq_ignore_ascii_case(s));
+        if !system && !is_scripture(&path) {
+            out.push(path);
         }
     }
-
-    let mut out = Vec::new();
-    visit(root, &mut out);
     out.sort();
     out
 }
@@ -245,6 +237,7 @@ fn is_scripture(path: &Utf8Path) -> bool {
     })
 }
 
+/// The Scripture files directly in `dir`; folders inside it are not entered.
 fn walk(dir: &Utf8Path, out: &mut Vec<Utf8PathBuf>, diagnostics: &mut Diagnostics) {
     let entries = match std::fs::read_dir(dir.as_std_path()) {
         Ok(e) => e,
@@ -268,11 +261,6 @@ fn walk(dir: &Utf8Path, out: &mut Vec<Utf8PathBuf>, diagnostics: &mut Diagnostic
         };
 
         if entry.file_type().is_ok_and(|t| t.is_dir()) {
-            let name = path.file_name().unwrap_or_default();
-            if EXCLUDED_DIRS.contains(&name) {
-                continue;
-            }
-            walk(&path, out, diagnostics);
             continue;
         }
 

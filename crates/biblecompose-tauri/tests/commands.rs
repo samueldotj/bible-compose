@@ -724,7 +724,8 @@ fn files_other_than_usfm_are_counted() {
         .filter_map(|p| p.file_name())
         .collect();
     names.sort_unstable();
-    assert_eq!(names, ["cover.png", "notes.txt", "old.docx"]);
+    // `drafts/` is not looked into, as discovery does not look into it.
+    assert_eq!(names, ["cover.png", "notes.txt"]);
 }
 
 /// The front matter reaches the window as a book grouped under `front`, with

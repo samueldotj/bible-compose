@@ -163,6 +163,13 @@ align = "center"
 [paragraph.pc]
 align = "center"
 
+# `\m` is USFM's paragraph *without* a first-line indent — "margin" — and
+# had no entry, so it took the body's indent and was set like `\p`. Front
+# matter is made of it: a printing page of `Edition:`, `Paper:` lines, each
+# but the first after a heading pushed in, read as a list set badly.
+[paragraph.m]
+first_line_indent = "0pt"
+
 # ----------------------------------------------------------------- poetry
 #
 # Nine points per level, which is what the M0 class used. Each level is

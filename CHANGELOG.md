@@ -22,6 +22,19 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
   next. The built-in front matter prints no placeholder: it leaves out the
   printing page and every line nobody has filled in.
 
+  Set the way a book sets them: the copyright page at the foot of its page,
+  one centred block, rather than at the head of an empty one; and in front
+  matter `\b` is the blank line USFM says it is, where it had been the 4pt
+  gap between stanzas — a presentation page needed three in a row to leave
+  room to write a name. The presentation page leaves two lines above each
+  rule.
+
+* **`\m` is set without a first-line indent.** It had no entry in the
+  built-in sheet and took the body's indent, so a printing page of
+  `Edition:`, `Paper:` lines had every line but the first pushed in. In
+  Scripture too, a `\m` paragraph continuing after a quotation now starts
+  at the margin, as it means to.
+
 ## 0.6.0
 
 * **Switching templates clears what an older version of one set.** Applying

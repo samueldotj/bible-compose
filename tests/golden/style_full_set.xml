@@ -1,5 +1,6 @@
 <biblecompose version="1" class="biblecompose">
 <styles>
+<style for="paragraph.m" first_line_indent="0pt"/>
 <style for="paragraph.pc" align="center"/>
 <style for="poetry.q1" indent="9pt"/>
 <style for="poetry.q2" indent="18pt"/>

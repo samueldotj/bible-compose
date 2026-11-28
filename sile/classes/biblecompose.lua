@@ -4336,12 +4336,22 @@ function class:registerXmlCommands ()
       local s = scratch()
       if s.in_front then
          if s.front_started then
-            start_at("next_page")
+            if s.front_at_foot then
+               -- The page before was set at its foot: the fill is above its
+               -- words, so it ends with the break alone. `supereject` would
+               -- add a second fill below them, and the words would float
+               -- halfway down instead.
+               SILE.typesetter:leaveHmode()
+               SILE.call("penalty", { penalty = -20000 })
+            else
+               start_at("next_page")
+            end
             -- Built now, so the destination and bookmark below land on the
             -- page this division opens rather than the one it closes.
             SILE.typesetter:leaveHmode()
          end
          s.front_started = true
+         s.front_at_foot = false
          local id = options.id or ""
          local dest = anchor(s.code, id)
          if id ~= "" then
@@ -4361,6 +4371,15 @@ function class:registerXmlCommands ()
             if ok and frame then
                skip((frame:height():tonumber() * 0.22) .. "pt")
             end
+         end
+         -- A copyright page is set at the foot of its page, where a reader
+         -- turning past the title expects the small print — not at the head
+         -- of an otherwise empty page, where it reads as a page that ran out.
+         -- Explicit glue, so the top of the page does not discard it.
+         if id == "copyright" then
+            SILE.typesetter:leaveHmode()
+            SILE.typesetter:pushExplicitVglue(SILE.types.node.vfillglue())
+            s.front_at_foot = true
          end
       end
       -- In a book of Scripture a `\periph` is a division of nothing this
@@ -4828,7 +4847,17 @@ function class:registerXmlCommands ()
    end)
 
    self:registerCommand("break", function (_, _)
-      skip("4pt")
+      -- In Scripture `\b` is the space between stanzas, and a whole line
+      -- there opens a hole in a column. In front matter it is how a page is
+      -- spaced at all — room to write a name in, a gap before the ISBNs —
+      -- and four points of it is nothing: a publisher typed three in a row
+      -- to get a line's worth. There it is the blank line USFM says it is.
+      if scratch().in_front then
+         SILE.typesetter:leaveHmode()
+         SILE.typesetter:pushExplicitVglue(SILE.types.node.vglue(SILE.settings:get("document.baselineskip").height:absolute()))
+      else
+         skip("4pt")
+      end
    end)
 
    self:registerCommand("chapter", function (options, _)

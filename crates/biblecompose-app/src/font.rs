@@ -999,7 +999,7 @@ fn places(doc: &ScriptureDocument, c: char) -> (Vec<SourceLoc>, usize) {
     let mut shown = Vec::new();
     let mut total = 0;
     for source in &doc.provenance {
-        let Ok(text) = std::fs::read_to_string(source.path.as_std_path()) else {
+        let Ok(text) = biblecompose_scripture::source::read(&source.path) else {
             continue;
         };
         for (line, content) in text.lines().enumerate() {

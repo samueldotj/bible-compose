@@ -80,7 +80,7 @@ pub fn discover(root: &Utf8Path) -> Discovery {
     let mut claims: BTreeMap<BookCode, Vec<(Utf8PathBuf, String)>> = BTreeMap::new();
 
     for path in files {
-        let source = match std::fs::read_to_string(path.as_std_path()) {
+        let source = match biblecompose_scripture::source::read(&path) {
             Ok(s) => s,
             Err(e) => {
                 diagnostics.push(

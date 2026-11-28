@@ -21,6 +21,7 @@ pub mod canon;
 pub mod fixtures;
 pub mod normalize;
 pub mod plan;
+pub mod source;
 pub mod usfm;
 
 use camino::Utf8PathBuf;

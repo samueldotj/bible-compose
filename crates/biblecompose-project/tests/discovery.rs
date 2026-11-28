@@ -214,3 +214,57 @@ fn no_code_path_here_writes_to_a_scripture_file() {
 
     assert!(checked > 0, "the scan found no source files to check");
 }
+
+/// Files saved by Windows tools: UTF-16 LE with a BOM and CRLF from Notepad,
+/// UTF-8 with a BOM from many editors. Each must read as the same text a plain
+/// UTF-8 file would, not as "unreadable" or as a file with no `\id`.
+#[test]
+fn utf16_and_bom_files_with_crlf_are_read_as_text() {
+    let text = "\\id 1JN\r\n\\c 1\r\n\\p\r\n\\v 1 જો શુરૂવાતુમ\r\n";
+    let mut utf16 = vec![0xFF, 0xFE];
+    utf16.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    let mut bom = vec![0xEF, 0xBB, 0xBF];
+    bom.extend_from_slice(text.replace("1JN", "2JN").as_bytes());
+
+    let p = project(&[]);
+    std::fs::write(p.root.join("1jn.usfm").as_std_path(), utf16).expect("write");
+    std::fs::write(p.root.join("2jn.usfm").as_std_path(), bom).expect("write");
+    let d = discover(&p.root);
+
+    assert!(!d.blocked(), "{:?}", codes(&d));
+    let found: Vec<&str> = d.books.iter().map(|b| b.book.as_str()).collect();
+    assert_eq!(found, ["1JN", "2JN"]);
+    for b in &d.books {
+        assert!(
+            !b.source.contains('\r'),
+            "{}: {:?}",
+            b.book.as_str(),
+            b.source
+        );
+        assert!(!b.source.starts_with('\u{FEFF}'), "{}", b.book.as_str());
+        assert!(b.source.ends_with("\\v 1 જો શુરૂવાતુમ\n"), "{:?}", b.source);
+    }
+}
+
+/// A file that is neither UTF-8 nor UTF-16 with a BOM is reported as
+/// unreadable, naming the file, rather than decoded into replacement characters.
+#[test]
+fn a_file_in_an_unknown_encoding_is_named_as_unreadable() {
+    let p = project(&[]);
+    std::fs::write(
+        p.root.join("latin1.usfm").as_std_path(),
+        b"\\id MAT\n\\v 1 caf\xE9\n",
+    )
+    .expect("write");
+    let d = discover(&p.root);
+
+    assert!(d.blocked());
+    let diag = d.diagnostics.iter().next().expect("one diagnostic");
+    assert!(diag
+        .location
+        .as_ref()
+        .expect("a location")
+        .path
+        .as_str()
+        .ends_with("latin1.usfm"));
+}

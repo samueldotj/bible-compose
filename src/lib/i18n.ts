@@ -254,6 +254,10 @@ export interface Chrome {
   readonly copyProblemsHint: string;
   readonly copiedProblems: string;
   readonly copyFailed: string;
+  /** A problem row's right-click menu, and the handles between its columns. */
+  readonly copyRow: string;
+  readonly copyMessage: string;
+  readonly resizeColumn: string;
   readonly allSeverities: string;
   readonly options: string;
   readonly keepHint: string;
@@ -863,6 +867,9 @@ export const EN: Catalogue = {
       "Copy the problems shown, each distinct one once with how often and where it happened.",
     copiedProblems: "Copied",
     copyFailed: "Could not copy",
+    copyRow: "Copy row",
+    copyMessage: "Copy message",
+    resizeColumn: "Drag to resize; double-click to reset",
     allSeverities: "All",
     options: "Options",
     keepHint: "Leave the typesetter's files in the output folder",

@@ -98,7 +98,112 @@
     clearTimeout(reset);
     reset = setTimeout(() => (copied = "idle"), 2000);
   }
+
+  // Column widths. Severity, place and "Fix in" are fixed widths a person can
+  // drag; the message takes what is left, so dragging its right edge trades
+  // width with "Fix in". Kept in the browser's storage, like the theme.
+  const COLUMNS_KEY = "biblecompose.problemColumns";
+  const DEFAULT_WIDTHS = [96, 130, 0, 180];
+  const MIN_WIDTH = 48;
+  const MESSAGE = 2;
+
+  function readWidths(): number[] {
+    try {
+      const w = JSON.parse(window.localStorage.getItem(COLUMNS_KEY) ?? "null");
+      if (Array.isArray(w) && w.length === 4 && w.every((n) => Number.isFinite(n))) return w;
+    } catch {
+      // Unreadable or unavailable: the defaults.
+    }
+    return [...DEFAULT_WIDTHS];
+  }
+  let widths = $state(readWidths());
+  const MESSAGE_MIN = 160;
+  const columns = $derived(
+    widths.map((w, i) => (i === MESSAGE ? `minmax(${MESSAGE_MIN}px, 1fr)` : `${w}px`)).join(" "),
+  );
+  /** Narrower than this and the table scrolls sideways, header and rows together. */
+  const tableMin = $derived(
+    widths.reduce((sum, w, i) => sum + (i === MESSAGE ? MESSAGE_MIN : w), 0) + 3 * 16 + 2 * 16,
+  );
+  function saveWidths(): void {
+    try {
+      window.localStorage.setItem(COLUMNS_KEY, JSON.stringify(widths));
+    } catch {
+      // The widths then last the session.
+    }
+  }
+
+  /** Drag the edge to the right of column `i`. */
+  function startResize(e: PointerEvent, i: number): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
+    // The window may be zoomed; pointer moves are in screen pixels, widths in CSS pixels.
+    const cell = handle.parentElement as HTMLElement;
+    const scale = cell.getBoundingClientRect().width / (cell.offsetWidth || 1) || 1;
+    const target = i === MESSAGE ? i + 1 : i;
+    const sign = i === MESSAGE ? -1 : 1;
+    const startX = e.clientX;
+    const startW = widths[target] ?? DEFAULT_WIDTHS[target] ?? MIN_WIDTH;
+    const move = (ev: PointerEvent) => {
+      const dx = (ev.clientX - startX) / scale;
+      widths[target] = Math.max(MIN_WIDTH, Math.round(startW + sign * dx));
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      saveWidths();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+  function resetWidth(i: number): void {
+    const target = i === MESSAGE ? i + 1 : i;
+    widths[target] = DEFAULT_WIDTHS[target] ?? MIN_WIDTH;
+    saveWidths();
+  }
+
+  // A row's right-click menu: copy the row, or only its message.
+  let menu = $state<{ x: number; y: number; d: Diagnostic } | null>(null);
+
+  function openMenu(e: MouseEvent, d: Diagnostic): void {
+    e.preventDefault();
+    // Position in CSS pixels of the zoomed page.
+    const zoom = Number(document.documentElement.style.zoom) || 1;
+    // Kept inside the window, which a click near its edge would otherwise push it out of.
+    const x = Math.min(e.clientX / zoom, window.innerWidth / zoom - 170);
+    const y = Math.min(e.clientY / zoom, window.innerHeight / zoom - 80);
+    menu = { x: Math.max(0, x), y: Math.max(0, y), d };
+  }
+  function closeMenu(): void {
+    menu = null;
+  }
+  const messageText = (d: Diagnostic) => (d.help ? `${d.message} — ${d.help}` : d.message);
+  /** One row as tab-separated text, so it pastes into a sheet as one row too. */
+  const rowText = (d: Diagnostic) => [d.severity, where(d), messageText(d), d.code].join("\t");
+
+  async function copyText(text: string): Promise<void> {
+    closeMenu();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      copied = "failed";
+      clearTimeout(reset);
+      reset = setTimeout(() => (copied = "idle"), 2000);
+    }
+  }
 </script>
+
+<svelte:window
+  onkeydown={(e) => {
+    if (menu && e.key === "Escape") closeMenu();
+  }}
+  onblur={closeMenu}
+  onresize={closeMenu}
+/>
 
 <section class="build" aria-label={phrases().problems(session.diagnostics.length)}>
   {#if session.output}
@@ -153,33 +258,66 @@
     </div>
   {/if}
 
-  <div class="table">
-    <div class="thead">
-      <span>{t("severity")}</span><span>{t("whereColumn")}</span><span>{t("message")}</span><span>{t("fixIn")}</span>
-    </div>
-    <div class="rows">
-      {#each session.visibleDiagnostics as d, i (d.code + i)}
-        {@const tab = fixIn(d)}
-        <div class="trow">
-          <span><span class="badge {d.severity}">{d.severity === "info" ? phrases().notes(1).replace(/^1 /, "") : d.severity}</span></span>
-          <span class="mono where">{where(d)}</span>
-          <span class="msg" title={d.help ? `${d.message} — ${d.help}` : d.message}>
-            {d.message}
-            {#if d.help}<span class="muted"> — {d.help}</span>{/if}
-          </span>
-          {#if tab}
-            <button type="button" class="fix" title={d.code} onclick={() => go(d)}>{`${sectionName(tab)} →`}</button>
-          {:else}
-            <span class="code mono">{d.code}</span>
-          {/if}
+  <div class="table" style:--columns={columns}>
+    <div class="rows" onscroll={closeMenu}>
+      <div class="grid" style:min-inline-size="{tableMin}px">
+        <div class="thead">
+          {#each [t("severity"), t("whereColumn"), t("message"), t("fixIn")] as label, i (i)}
+            <span class="th">
+              {label}
+              {#if i < 3}
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <span
+                  class="resize"
+                  title={t("resizeColumn")}
+                  onpointerdown={(e) => startResize(e, i)}
+                  ondblclick={() => resetWidth(i)}
+                ></span>
+              {/if}
+            </span>
+          {/each}
         </div>
-      {:else}
-        <p class="empty muted">
-          {session.diagnostics.length === 0 ? t("nothingToReport") : t("nothingMatchesFilter")}
-        </p>
-      {/each}
+        {#each session.visibleDiagnostics as d, i (d.code + i)}
+          {@const tab = fixIn(d)}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="trow" class:menued={menu?.d === d} oncontextmenu={(e) => openMenu(e, d)}>
+            <span><span class="badge {d.severity}">{d.severity === "info" ? phrases().notes(1).replace(/^1 /, "") : d.severity}</span></span>
+            <span class="mono where" title={d.location?.path ?? ""}>{where(d)}</span>
+            <span class="msg">
+              {d.message}
+              {#if d.help}<span class="muted"> — {d.help}</span>{/if}
+            </span>
+            {#if tab}
+              <button type="button" class="fix" title={d.code} onclick={() => go(d)}>{`${sectionName(tab)} →`}</button>
+            {:else}
+              <span class="code mono">{d.code}</span>
+            {/if}
+          </div>
+        {:else}
+          <p class="empty muted">
+            {session.diagnostics.length === 0 ? t("nothingToReport") : t("nothingMatchesFilter")}
+          </p>
+        {/each}
+      </div>
     </div>
   </div>
+  {/if}
+
+  {#if menu}
+    {@const d = menu.d}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div
+      class="scrim"
+      onclick={closeMenu}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        closeMenu();
+      }}
+    ></div>
+    <div class="menu" role="menu" style:left="{menu.x}px" style:top="{menu.y}px">
+      <button type="button" role="menuitem" onclick={() => copyText(rowText(d))}>{t("copyRow")}</button>
+      <button type="button" role="menuitem" onclick={() => copyText(messageText(d))}>{t("copyMessage")}</button>
+    </div>
   {/if}
 </section>
 
@@ -259,21 +397,54 @@
   .thead,
   .trow {
     display: grid;
-    grid-template-columns: 96px 130px 1fr 180px;
+    grid-template-columns: var(--columns);
     gap: 16px;
     align-items: center;
     padding: 0 16px;
   }
   .thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: var(--panel);
     padding-block: 10px;
     border-block-end: 1px solid var(--line2);
     font: italic 12.5px var(--serif);
     color: var(--mut);
   }
+  .th {
+    position: relative;
+    min-inline-size: 0;
+    overflow: visible;
+    white-space: nowrap;
+  }
+  /* The grab strip sits in the gap after the column, a little either side of it. */
+  .resize {
+    position: absolute;
+    inset-block: -10px;
+    inset-inline-end: -13px;
+    inline-size: 10px;
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 1;
+  }
+  .resize::after {
+    content: "";
+    position: absolute;
+    inset-block: 6px;
+    inset-inline-start: 4px;
+    inline-size: 2px;
+    border-radius: 1px;
+    background: var(--line2);
+  }
+  .resize:hover::after,
+  .resize:active::after {
+    background: var(--acc);
+  }
   .rows {
     flex: 1;
     min-block-size: 0;
-    overflow-y: auto;
+    overflow: auto;
     overscroll-behavior: contain;
   }
   .trow {
@@ -288,7 +459,8 @@
     text-align: start;
     user-select: text;
   }
-  .trow:hover {
+  .trow:hover,
+  .trow.menued {
     background: color-mix(in oklab, var(--acctint) 55%, transparent);
   }
   .copy {
@@ -315,11 +487,42 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Wrapped, not cut off: a message is only useful read whole. */
   .msg {
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+  }
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+  }
+  .menu {
+    position: fixed;
+    z-index: 51;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 160px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: 0 6px 20px color-mix(in oklab, CanvasText 18%, transparent);
+  }
+  .menu button {
+    border: 0;
+    border-radius: 5px;
+    padding: 6px 10px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    text-align: start;
+    cursor: pointer;
+  }
+  .menu button:hover,
+  .menu button:focus-visible {
+    background: color-mix(in oklab, var(--acctint) 80%, transparent);
   }
   .fix {
     justify-self: start;

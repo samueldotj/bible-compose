@@ -810,6 +810,43 @@ fn a_chapter_moves_on_when_its_verses_would_not_fit() {
     );
 }
 
+/// **A chapter after a long paragraph stays where there is room.** A
+/// paragraph's end builds one frame at most, so after a paragraph more than
+/// two columns long the queue still held lines bound for the next column.
+/// Counted against this one, the room left came out negative, and the
+/// chapter moved on and left the column behind it half empty, which is how
+/// a book in two columns came out with chapters opening at the top of a
+/// column under a gap.
+#[test]
+fn a_chapter_after_a_long_paragraph_stays_where_there_is_room() {
+    if !have_backend() {
+        return;
+    }
+    let sentence = "And the word went out through all the land, and the people \
+                    heard it and were glad, and they went on their way. ";
+    let mut usfm = String::from("\\id GEN\n\\h Genesis\n\\c 1\n\\p\n");
+    for v in 1..=30 {
+        usfm.push_str(&format!("\\v {v} {}\n", sentence.repeat(2)));
+    }
+    usfm.push_str(&TWO_CHAPTERS[TWO_CHAPTERS.find("\\c 2").unwrap()..]);
+    for columns in [1, 2] {
+        let ruled = built_from(&usfm, columns, "", "", "drop_caps = false\nstart_verses = 3");
+        let plain = built_from(&usfm, columns, "", "", "drop_caps = false\nstart_verses = 0");
+        let (r, p) = (ruled.number("2"), plain.number("2"));
+        assert!(
+            r.page == p.page && (r.x - p.x).abs() < 1.0 && (r.y - p.y).abs() < 1.0,
+            "{columns} columns: with room for its verses chapter 2 stays put: \
+             page {} x={} y={} with the rule, page {} x={} y={} without",
+            r.page,
+            r.x,
+            r.y,
+            p.page,
+            p.x,
+            p.y
+        );
+    }
+}
+
 /// **Numbers in the margin sit outside the column, level with their line,
 /// and the text runs clear of them.** Every verse number is left of the
 /// column's left edge or right of its right, the chapter figure likewise,

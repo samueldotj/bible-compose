@@ -1109,6 +1109,16 @@ function class:registerCommands ()
       -- whole column, and the rule finds nothing to do.
       local verses = tonumber(self._bcopts.startverses) or 0
       if verses > 0 then
+         -- Ship every frame the queue already fills before asking what is
+         -- left. A paragraph's end builds one frame at most, so after a long
+         -- one the queue can still hold a column or more of lines bound for
+         -- the frames after this one; counted against this column they made
+         -- the room left negative, and a chapter that had room moved on and
+         -- left the column before it half empty.
+         local t = SILE.typesetter
+         while t:buildPage() do
+            t:initNextFrame()
+         end
          local chars = opening_text(s0.book_items or {}, s0.book_index or 1, options.n, verses)
          -- The verses' lines, and one more for the number's own line or
          -- the first line the number sits in.

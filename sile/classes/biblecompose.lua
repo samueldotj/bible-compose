@@ -4613,16 +4613,22 @@ function class:registerXmlCommands ()
          -- which makes no room for it. It waits for that text instead.
          sc.in_label = options.style == "cl"
          local align = alignment(s)
-         styled(selector, function ()
-            if align then
-               SILE.call(align, {}, function ()
-                  SILE.process(content)
-               end)
-            else
+         -- The paragraph ends after its style does, not inside it. A colour
+         -- closes with a node of its own, and pushed after the paragraph had
+         -- ended that node opened an empty one, which the space below then
+         -- closed as a blank line: a coloured label with space under it stood
+         -- a whole line further off the text than it said.
+         local function body ()
+            styled(selector, function ()
                SILE.process(content)
-               SILE.call("par")
-            end
-         end)
+            end)
+         end
+         if align then
+            SILE.call(align, {}, body)
+         else
+            body()
+            SILE.call("par")
+         end
          sc.in_para = false
          sc.in_label = false
       end)

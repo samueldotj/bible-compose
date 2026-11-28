@@ -497,6 +497,40 @@ fn a_dropped_number_waits_past_a_chapter_label() {
     }
 }
 
+/// **A coloured chapter label stands as far off the text as it says.** A
+/// colour closes with a node of its own; pushed after the label's paragraph
+/// had ended, it opened an empty one, and the label's space below closed
+/// that as a blank line. Colour is the only difference between the two
+/// builds, so the text under the label starts at the same depth in both.
+#[test]
+fn a_coloured_chapter_label_keeps_its_spacing() {
+    if !have_backend() {
+        return;
+    }
+    let usfm = TWO_CHAPTERS.replace("\\c 1\n", "\\c 1\n\\cl Chapter 1\n");
+    let contents = "drop_caps = false";
+    let gap = |styles: &str| {
+        let b = built_from(&usfm, 1, "", styles, contents);
+        let mut lines: Vec<&Line> = b.lines.iter().filter(|l| l.page == 1).collect();
+        lines.sort_by(|a, b| b.y.partial_cmp(&a.y).unwrap());
+        let label = lines
+            .iter()
+            .position(|l| l.text().contains("Chapter"))
+            .expect("the label is printed");
+        let text = lines[label + 1..]
+            .iter()
+            .find(|l| l.text().contains("beginning"))
+            .expect("verse 1 follows the label");
+        lines[label].y - text.y
+    };
+    let plain = gap("[paragraph.cl]\nspace_below = \"3pt\"\n");
+    let coloured = gap("[paragraph.cl]\nspace_below = \"3pt\"\ncolor = \"#7a1f1f\"\n");
+    assert!(
+        (plain - coloured).abs() < 0.5,
+        "the label's colour moves the text under it: {plain}pt plain, {coloured}pt coloured"
+    );
+}
+
 /// **A chapter can open a new column** (`contents.chapter_starts`). In two
 /// columns that is the top of column B of the same page; in one column the
 /// next frame is the next page.

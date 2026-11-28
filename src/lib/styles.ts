@@ -177,6 +177,14 @@ export const STYLE_GROUPS: readonly StyleGroup[] = [
         ],
       },
       {
+        // USFM's `\cl` — "Chapter 1", "அத்தியாயம் 1" — a paragraph of its own
+        // over the chapter's text. Was set as plain body text, at the margin,
+        // with nothing but `styles.toml` to change it.
+        selector: "paragraph.cl",
+        label: "Chapter label",
+        properties: [FACE, SIZE, WEIGHT, ITALIC, SMALLCAPS, UPPERCASE, LETTER_SPACING, ALIGN, ABOVE, BELOW, COLOR],
+      },
+      {
         selector: "initial",
         label: "Dropped initial",
         properties: [FACE, WEIGHT, ITALIC, COLOR, BACKGROUND, BORDER, BORDER_WIDTH, BORDER_COLOR, BORDER_GAP],

@@ -797,7 +797,7 @@ fn a_project_without_front_matter_gets_the_built_in_one() {
     assert!(front.included);
     assert_eq!(
         front.sections,
-        ["Title Page", "Copyright", "Table of Contents"]
+        ["Title Page", "Copyright", "Presentation", "Table of Contents"]
     );
     assert!(
         front.path.ends_with("FRT.usfm"),

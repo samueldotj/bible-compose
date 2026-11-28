@@ -2,6 +2,26 @@
 
 Notable changes, newest first. Versions follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+* **More front matter, every word of it yours to change.** The title page
+  now says what the book contains, worked out from the books the
+  publication includes: *Containing the Old and New Testaments*, or *The
+  New Testament* for a New Testament, *The Old Testament* for an Old. The
+  built-in front matter gains a **presentation page** after the copyright
+  page — *Presented to*, *By*, *On the occasion of* and *Date*, each over a
+  line to write on, set a third of the way down like the title. **Add to
+  project** writes all of that and more: a **printing information** page
+  (edition, text, typeface, paper, binding, printer, an ISBN for each
+  binding, the printing line) and a fuller copyright page (year and holder,
+  how much may be quoted, where to ask permission, the publisher), with a
+  bracketed placeholder — `[ISBN]`, `[Year]` — wherever only the publisher
+  knows the answer. Every line is one thing and depends on no other, so a
+  book with no hardcover deletes that line, a book with no ISBN deletes the
+  four, and a page nobody wants is deleted from its `\periph` line to the
+  next. The built-in front matter prints no placeholder: it leaves out the
+  printing page and every line nobody has filled in.
+
 ## 0.6.0
 
 * **Switching templates clears what an older version of one set.** Applying

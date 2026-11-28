@@ -864,8 +864,20 @@ fn a_chapter_after_a_long_paragraph_stays_where_there_is_room() {
     }
     usfm.push_str(&TWO_CHAPTERS[TWO_CHAPTERS.find("\\c 2").unwrap()..]);
     for columns in [1, 2] {
-        let ruled = built_from(&usfm, columns, "", "", "drop_caps = false\nstart_verses = 3");
-        let plain = built_from(&usfm, columns, "", "", "drop_caps = false\nstart_verses = 0");
+        let ruled = built_from(
+            &usfm,
+            columns,
+            "",
+            "",
+            "drop_caps = false\nstart_verses = 3",
+        );
+        let plain = built_from(
+            &usfm,
+            columns,
+            "",
+            "",
+            "drop_caps = false\nstart_verses = 0",
+        );
         let (r, p) = (ruled.number("2"), plain.number("2"));
         assert!(
             r.page == p.page && (r.x - p.x).abs() < 1.0 && (r.y - p.y).abs() < 1.0,

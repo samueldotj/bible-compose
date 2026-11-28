@@ -221,16 +221,29 @@ now and then. In the file these are `contents.book_starts`,
 ### Title page, copyright page, table of contents
 
 Every publication opens with front matter: a title page carrying the
-publication's name, edition and publisher where **PDF metadata** gives them,
-a copyright page, and a table of contents listing every book with the page
-it begins on. **Books** shows it in a row of its own above the testaments,
+publication's name, edition and publisher where **PDF metadata** gives them
+and what it contains — *the Old and New Testaments*, *the New Testament* or
+*the Old Testament*, from the books you include — a copyright page, a
+presentation page with lines for a gift's recipient, giver, occasion and
+date, and a table of contents listing every book with the page it begins on. **Books** shows it in a row of its own above the testaments,
 marked *built-in*. Its switch turns it off, like any book.
 
 To change the words, press **Add to project**. That writes the same front
 matter into the folder as `FRT.usfm` — the one USFM file BibleCompose ever
 creates, and only when the project has none — and from then on the file is
-yours. It is a USFM book like the others, the peripheral book `FRT`, and
-each `\periph` in it is a page:
+yours. The file has more in it than the built-in pages print: a
+**printing information** page (edition, typeface, paper, binding, printer,
+an ISBN for each binding, the printing line) and a fuller copyright page,
+with `[ISBN]`, `[Year]` and the like wherever only you know the answer.
+Every line holds one thing, so you take out what does not apply by deleting
+lines: no hardcover, delete `\m Hardcover: [ISBN]`; no ISBN at all, delete
+the `\is1 ISBN` heading and the lines under it; no presentation page, delete
+from its `\periph` line to the next. Every word can be changed — a New
+Testament keeps *The New Testament* on its title page, or says something
+else.
+
+It is a USFM book like the others, the peripheral book `FRT`, and each
+`\periph` in it is a page:
 
 ```
 \id FRT

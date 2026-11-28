@@ -4356,7 +4356,7 @@ function class:registerXmlCommands ()
          -- A title sits in the upper third of its page rather than at the
          -- head of it: the eye expects the title of a book about a third of
          -- the way down, with more paper above it than a heading gets.
-         if id == "title" or id == "halftitle" then
+         if id == "title" or id == "halftitle" or id == "presentation" then
             local ok, frame = pcall(SILE.getFrame, "contentA")
             if ok and frame then
                skip((frame:height():tonumber() * 0.22) .. "pt")

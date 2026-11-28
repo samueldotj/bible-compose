@@ -988,7 +988,8 @@ fn check_project_folder(root: String) -> WireFolderCheck {
     }
 }
 
-/// Write a starter `FRT.usfm` — a title page and a copyright page — into the
+/// Write a starter `FRT.usfm` — title, printing, copyright, presentation and
+/// contents pages — into the
 /// open project, and reread it so the new book is in the list.
 ///
 /// The only command that writes a `.usfm`, and `project::add_front_matter`

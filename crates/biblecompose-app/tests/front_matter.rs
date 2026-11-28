@@ -346,9 +346,10 @@ fn a_project_without_front_matter_is_given_the_built_in_one() {
         report.diagnostics
     );
     let lines = lines(&report);
+    // Title, copyright, presentation, contents — an even four — then Genesis.
     assert_eq!(
         common::pages(&lines),
-        [1, 2, 3, 5],
+        [1, 2, 3, 4, 5],
         "{:?}",
         common::pages(&lines)
     );
@@ -358,14 +359,28 @@ fn a_project_without_front_matter_is_given_the_built_in_one() {
         page_text(&lines, 1)
     );
     assert!(
+        page_text(&lines, 1).contains("TheOldTestament"),
+        "Genesis alone is the Old Testament: {}",
+        page_text(&lines, 1)
+    );
+    assert!(
         page_text(&lines, 2).contains("TheTranslators"),
         "{}",
         page_text(&lines, 2)
     );
     assert!(
-        page_text(&lines, 3).contains("Genesis"),
+        page_text(&lines, 3).contains("Presentedto"),
         "{}",
         page_text(&lines, 3)
+    );
+    assert!(
+        page_text(&lines, 4).contains("Genesis"),
+        "{}",
+        page_text(&lines, 4)
+    );
+    assert!(
+        !lines.iter().any(|l| l.text().contains('[')),
+        "the built-in front matter prints no placeholder"
     );
     assert!(
         page_text(&lines, 5).contains("Inthebeginning"),
@@ -426,6 +441,18 @@ fn the_starter_front_matter_is_written_once_and_reads_back() {
     );
     assert!(written.contains("\\mt1 Vedapusthakam"), "{written}");
     assert!(written.contains("The Translators"), "{written}");
+    assert!(written.contains("\\mt3 The Old Testament"), "{written}");
+    // The starter has a line for each thing nobody has said yet, one to a
+    // line so any of them can be deleted on its own.
+    assert!(
+        written.contains("\\periph Printing Information|id=\"printing\""),
+        "{written}"
+    );
+    assert!(written.contains("\\m Hardcover: [ISBN]\n"), "{written}");
+    assert!(
+        written.contains("\\periph Presentation|id=\"presentation\""),
+        "{written}"
+    );
 
     // Nothing of theirs was touched (BLD-004).
     assert_eq!(
@@ -451,8 +478,8 @@ fn the_starter_front_matter_is_written_once_and_reads_back() {
             .iter()
             .filter(|b| matches!(b, biblecompose_scripture::Block::Division { .. }))
             .count(),
-        3,
-        "a title page, a copyright page and a table of contents"
+        5,
+        "title, printing information, copyright, presentation, contents"
     );
 
     // A second time refuses, naming the file that is in the way.
@@ -468,4 +495,70 @@ fn the_starter_front_matter_is_written_once_and_reads_back() {
     let refused = project::add_front_matter(&root).expect_err("front.usfm holds it");
     assert!(refused.message.contains("front.usfm"), "{refused}");
     assert!(!root.join("FRT.usfm").exists(), "and nothing was written");
+}
+
+/// The title page says what the publication holds, from the books it
+/// includes: a New Testament is not printed as "the Old and New Testaments".
+#[test]
+fn the_title_page_names_the_testaments_the_publication_includes() {
+    use biblecompose_scripture::BookCode;
+    let settings = biblecompose_config::Settings::builtin();
+    let root = camino::Utf8Path::new("Bible");
+    let codes = |cs: &[&str]| -> Vec<BookCode> {
+        cs.iter()
+            .map(|c| BookCode::parse(c).expect("a book"))
+            .collect()
+    };
+    let title = |cs: &[&str]| project::front_matter_template(root, &settings, &codes(cs));
+
+    assert!(title(&["GEN", "JHN"]).contains("\\mt3 Containing the Old and New Testaments\n"));
+    assert!(title(&["MAT", "JHN"]).contains("\\mt3 The New Testament\n"));
+    assert!(title(&["GEN"]).contains("\\mt3 The Old Testament\n"));
+    assert!(!title(&[]).contains("\\mt3"), "no Scripture, no line");
+    // And the built-in pages hold no placeholder, nor any page only the
+    // starter has.
+    let builtin = title(&["GEN", "JHN"]);
+    assert!(!builtin.contains('['), "{builtin}");
+    assert!(!builtin.contains("id=\"printing\""), "{builtin}");
+}
+
+/// The starter, built as written: every page sets, the printing page and its
+/// ISBN lines included — and a line deleted from it is simply gone, with
+/// nothing left behind to say it was there.
+#[test]
+fn the_starter_front_matter_sets_and_sheds_a_deleted_section() {
+    if !have_backend() {
+        return;
+    }
+    let guard = tempfile::tempdir().expect("temp dir");
+    let root = Utf8PathBuf::from_path_buf(guard.path().to_path_buf()).expect("UTF-8 temp path");
+    std::fs::write(root.join("GEN.usfm").as_std_path(), GENESIS).expect("write");
+    let path = project::add_front_matter(&root).expect("a starter is written");
+    let starter = std::fs::read_to_string(path.as_std_path()).expect("read");
+
+    let (_guard, report) = build(&[("FRT.usfm", &starter), ("GEN.usfm", GENESIS)], "");
+    let set = lines(&report);
+    // Title, printing, copyright, presentation, contents, a blank; Genesis.
+    assert_eq!(
+        common::pages(&set),
+        [1, 2, 3, 4, 5, 7],
+        "{:?}",
+        common::pages(&set)
+    );
+    let printing = page_text(&set, 2);
+    assert!(printing.contains("PrintingInformation"), "{printing}");
+    assert!(printing.contains("Hardcover:[ISBN]"), "{printing}");
+
+    // No hardcover, and no ISBN at all: delete the lines, and they are gone.
+    let without: String = starter
+        .lines()
+        .filter(|l| !l.contains("ISBN"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let (_guard, report) = build(&[("FRT.usfm", &without), ("GEN.usfm", GENESIS)], "");
+    let shed = lines(&report);
+    let printing = page_text(&shed, 2);
+    assert!(printing.contains("PrintingInformation"), "{printing}");
+    assert!(!printing.contains("ISBN"), "{printing}");
+    assert!(!printing.contains("Hardcover"), "{printing}");
 }

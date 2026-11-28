@@ -466,7 +466,8 @@ export interface Backend {
   /** What a folder holds before it becomes a project. Changes nothing. */
   checkProjectFolder(root: string): Promise<FolderCheck>;
   /**
-   * Write a starter `FRT.usfm` — a title page and a copyright page — into a
+   * Write a starter `FRT.usfm` — title, printing, copyright, presentation
+   * and contents pages — into a
    * project that has no front matter, and reread it. Rejects, having written
    * nothing, when the project already has some.
    */

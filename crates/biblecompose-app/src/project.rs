@@ -219,11 +219,15 @@ pub const FRONT_MATTER_FILE: &str = "FRT.usfm";
 /// refuses, because "add front matter" to a project that has some is a
 /// different verb.
 ///
-/// What is written is the built-in front matter — the same text the build
-/// uses for a project that has none (see [`front_matter_template`]) — so
-/// pressing the button changes nothing about the page and everything about
-/// who owns the words: they are the publisher's to edit, in any USFM editor,
-/// from then on.
+/// What is written is the built-in front matter (see
+/// [`front_matter_template`]) **and the parts of it nobody has filled in
+/// yet**: a printing-information page, the ISBN for each binding, the year
+/// and holder of the copyright, each a line of its own with a bracketed
+/// placeholder — `[ISBN]` — to replace or delete. The built-in front matter
+/// leaves those out, because a page reading "ISBN [ISBN]" looks finished and
+/// is not; a file the publisher is about to edit is the place for them, since
+/// a section is far easier to delete than to remember to write. Every word is
+/// the publisher's from then on, in any USFM editor.
 pub fn add_front_matter(root: &Utf8Path) -> Result<Utf8PathBuf, Diagnostic> {
     let path = root.join(FRONT_MATTER_FILE);
     let refuse = |message: String, help: &str| {
@@ -247,7 +251,14 @@ pub fn add_front_matter(root: &Utf8Path) -> Result<Utf8PathBuf, Diagnostic> {
     }
 
     let (settings, _) = settings(root);
-    let usfm = front_matter_template(root, &settings);
+    let (book_plan, _) = plan(&settings);
+    let books: Vec<BookCode> = found
+        .books
+        .iter()
+        .map(|b| b.book)
+        .filter(|&b| book_plan.includes(b))
+        .collect();
+    let usfm = front_matter_starter(root, &settings, &books);
 
     std::fs::write(path.as_std_path(), usfm).map_err(|e| {
         refuse(
@@ -261,20 +272,62 @@ pub fn add_front_matter(root: &Utf8Path) -> Result<Utf8PathBuf, Diagnostic> {
 
 /// The front matter a project gets when it has none of its own.
 ///
-/// USFM's `FRT` book with three `\periph` divisions — a title page carrying
-/// the publication's name, edition and publisher where the settings give
-/// them; a copyright page; and a table of contents, which the build fills
-/// with every book and the page it starts on. Every project is set with it
-/// unless the project turns the front matter off (`books.include`) or
-/// carries an `FRT` of its own, which always wins.
+/// USFM's `FRT` book with four `\periph` divisions — a title page carrying
+/// the publication's name and edition, what it contains (*the Old and New
+/// Testaments*, *the New Testament*: worked out from the books the
+/// publication includes) and the publisher; a copyright page; a presentation
+/// page with lines to write a gift's giver, recipient and occasion on; and a
+/// table of contents, which the build fills with every book and the page it
+/// starts on. Every project is set with it unless the project turns the
+/// front matter off (`books.include`) or carries an `FRT` of its own, which
+/// always wins.
 ///
-/// Written from the settings and never from the Scripture, so it says only
-/// what the publisher has already said. Where they have said nothing, the
-/// line is left out rather than left blank: a copyright page reading
-/// "Copyright ©" and no more would be a page that looks finished and is
-/// not. "Contents" is the one English word in it; a publisher whose edition
-/// is not in English presses *Add to project* and writes their own.
-pub fn front_matter_template(root: &Utf8Path, settings: &Settings) -> String {
+/// Written from the settings and the list of books, never from the words of
+/// the Scripture, so it says only what the publisher has already said. Where
+/// they have said nothing, the line is left out rather than left blank: a
+/// copyright page reading "Copyright ©" and no more would be a page that
+/// looks finished and is not. The fixed words — *Contents*, *Presented to* —
+/// are English; a publisher whose edition is not presses *Add to project*
+/// and writes their own.
+pub fn front_matter_template(root: &Utf8Path, settings: &Settings, books: &[BookCode]) -> String {
+    front_matter(root, settings, books, false)
+}
+
+/// The front matter [`add_front_matter`] writes: the built-in one, with a
+/// line for everything it leaves out because nobody has said it yet —
+/// printing information, ISBNs, the copyright's year and holder — each with
+/// a bracketed placeholder to replace, or a line to delete.
+pub fn front_matter_starter(root: &Utf8Path, settings: &Settings, books: &[BookCode]) -> String {
+    front_matter(root, settings, books, true)
+}
+
+/// What the title page says the book contains, from the books it includes;
+/// nothing when it includes no Scripture at all.
+fn contents_line(books: &[BookCode]) -> Option<&'static str> {
+    use biblecompose_scripture::Testament;
+    let has = |t: Testament| books.iter().any(|b| b.testament() == t);
+    let (old, new, dc) = (
+        has(Testament::Old),
+        has(Testament::New),
+        has(Testament::Deuterocanon),
+    );
+    Some(match (old, new, dc) {
+        (true, true, true) => {
+            "Containing the Old and New Testaments, with the Deuterocanonical Books"
+        }
+        (true, true, false) => "Containing the Old and New Testaments",
+        (false, true, _) => "The New Testament",
+        (true, false, _) => "The Old Testament",
+        (false, false, true) => "The Deuterocanonical Books",
+        (false, false, false) => return None,
+    })
+}
+
+/// Both of the above. Every page is lines of USFM, one thing to a line, so
+/// that taking something out — the hardcover's ISBN, the whole ISBN list, the
+/// presentation page — is deleting lines and nothing else: no line depends
+/// on another being there.
+fn front_matter(root: &Utf8Path, settings: &Settings, books: &[BookCode], starter: bool) -> String {
     let name = settings
         .project
         .name
@@ -284,34 +337,96 @@ pub fn front_matter_template(root: &Utf8Path, settings: &Settings) -> String {
         .unwrap_or_else(|| "The Holy Bible".to_owned());
     let subject = settings.project.subject.as_deref().map(|s| s.to_string());
     let author = settings.project.author.as_deref().map(|a| a.to_string());
+    let contents = contents_line(books);
 
     let mut usfm = String::new();
-    usfm.push_str(&format!("\\id FRT Front matter for {name}\n"));
-    // No backslash in the remark: a marker named in passing is a marker.
-    usfm.push_str(
-        "\\rem Each periph line below starts a page. Edit the words; add a page with another one.\n",
+    let mut line = |s: &str| {
+        usfm.push_str(s);
+        usfm.push('\n');
+    };
+    line(&format!("\\id FRT Front matter for {name}"));
+    // No backslash in a remark: a marker named in passing is a marker.
+    line(
+        "\\rem Each periph line below starts a page. Edit the words; add a page with another one.",
     );
-    usfm.push_str("\\h Front matter\n");
-    usfm.push_str("\\periph Title Page|id=\"title\"\n");
-    usfm.push_str(&format!("\\mt1 {name}\n"));
+    if starter {
+        line("\\rem Every line is one thing. Delete a line that does not apply, and a heading when nothing is left under it.");
+        line("\\rem Delete a whole page from its periph line to the next. Replace each word in square brackets.");
+    }
+    line("\\h Front matter");
+
+    line("\\periph Title Page|id=\"title\"");
+    line(&format!("\\mt1 {name}"));
     if let Some(subject) = &subject {
-        usfm.push_str(&format!("\\mt2 {subject}\n"));
+        line(&format!("\\mt2 {subject}"));
+    }
+    if let Some(contents) = contents {
+        line(&format!("\\mt3 {contents}"));
     }
     if let Some(author) = &author {
-        usfm.push_str(&format!("\\mt3 {author}\n"));
+        line(&format!("\\mt4 {author}"));
     }
-    usfm.push_str("\\periph Copyright|id=\"copyright\"\n");
-    usfm.push_str(&format!("\\pc {name}\n"));
+
+    if starter {
+        line("\\periph Printing Information|id=\"printing\"");
+        line("\\imt1 Printing Information");
+        match &subject {
+            Some(subject) => line(&format!("\\m Edition: {subject}, first printing")),
+            None => line("\\m Edition: [Edition], first printing"),
+        }
+        line(&format!("\\m Text: {name}"));
+        line("\\m Typeset with BibleCompose in [Typeface]");
+        line("\\m Paper: [Paper]");
+        line("\\m Binding: [Binding]");
+        line("\\m Printed by [Printer]");
+        line("\\b");
+        line("\\is1 ISBN");
+        line("\\m Hardcover: [ISBN]");
+        line("\\m Imitation leather: [ISBN]");
+        line("\\m Paperback: [ISBN]");
+        line("\\b");
+        line("\\m 10 9 8 7 6 5 4 3 2 1");
+        line("\\m Printed in [Country]");
+    }
+
+    line("\\periph Copyright|id=\"copyright\"");
+    line(&format!("\\pc {name}"));
     if let Some(subject) = &subject {
-        usfm.push_str(&format!("\\pc {subject}\n"));
+        line(&format!("\\pc {subject}"));
     }
-    if let Some(author) = &author {
-        usfm.push_str(&format!(
-            "\\pc Copyright © {author}. All rights reserved.\n"
-        ));
+    match &author {
+        Some(author) => line(&format!("\\pc Copyright © {author}. All rights reserved.")),
+        None if starter => line("\\pc Copyright © [Year] [Copyright holder]. All rights reserved."),
+        None => {}
     }
-    usfm.push_str("\\periph Table of Contents|id=\"toc\"\n");
-    usfm.push_str("\\imt1 Contents\n");
+    if starter {
+        line("\\b");
+        line("\\m The text may be quoted in any form up to and including [number] verses without written permission of the publisher, provided the verses quoted do not amount to a complete book and do not make up [percent] percent or more of the work in which they are quoted.");
+        line("\\m Permission requests beyond these should be sent to [Publisher], [Address].");
+        line("\\b");
+        match &author {
+            Some(author) => line(&format!("\\pc Published by {author}")),
+            None => line("\\pc Published by [Publisher], [City]"),
+        }
+    }
+
+    line("\\periph Presentation|id=\"presentation\"");
+    line("\\mt2 Presentation");
+    line("\\b");
+    line("\\pc Presented to");
+    line("\\pc ______________________________");
+    line("\\b");
+    line("\\pc By");
+    line("\\pc ______________________________");
+    line("\\b");
+    line("\\pc On the occasion of");
+    line("\\pc ______________________________");
+    line("\\b");
+    line("\\pc Date");
+    line("\\pc ______________________________");
+
+    line("\\periph Table of Contents|id=\"toc\"");
+    line("\\imt1 Contents");
     usfm
 }
 
@@ -437,7 +552,7 @@ pub fn open(root: &Utf8Path) -> Opened {
     let (book_plan, plan_diagnostics) = plan(&settings);
     diagnostics.extend(plan_diagnostics);
 
-    let template = front_matter_template(root, &settings);
+    let template = |books: &[BookCode]| front_matter_template(root, &settings, books);
     let loaded = load_with_front(root, &book_plan, Some(&template));
     diagnostics.extend(loaded.diagnostics);
 
@@ -494,16 +609,29 @@ pub fn load(root: &Utf8Path, plan: &BookPlan) -> Loaded {
 /// this point knows it did not come from disk except the flag that says so.
 /// Its path is the one [`add_front_matter`] would write, because that is
 /// what it is: the file this project would have.
-pub fn load_with_front(root: &Utf8Path, plan: &BookPlan, front: Option<&str>) -> Loaded {
+///
+/// `front` is given the books the publication includes, because the title
+/// page says which testaments it holds.
+pub fn load_with_front(
+    root: &Utf8Path,
+    plan: &BookPlan,
+    front: Option<&dyn Fn(&[BookCode]) -> String>,
+) -> Loaded {
     let mut found = discover(root);
     let mut builtin_front = false;
     if let Some(template) = front {
         if !found.books.iter().any(|b| b.book.is_peripheral()) {
             if let Some(code) = BookCode::parse("FRT") {
+                let included: Vec<BookCode> = found
+                    .books
+                    .iter()
+                    .map(|b| b.book)
+                    .filter(|&b| plan.includes(b))
+                    .collect();
                 found.books.push(biblecompose_project::DiscoveredBook {
                     book: code,
                     path: root.join(FRONT_MATTER_FILE),
-                    source: template.to_owned(),
+                    source: template(&included),
                 });
                 builtin_front = true;
             }

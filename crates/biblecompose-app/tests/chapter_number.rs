@@ -438,6 +438,65 @@ fn the_number_can_drop_into_the_text() {
     }
 }
 
+/// **A dropped number clears a chapter label** (`\cl`). USJ puts the chapter
+/// inside the label's paragraph, and a number dropped there hung beside the
+/// label's one line and down into the text, which was set at the margin
+/// underneath it: the figure and the first words on top of each other. The
+/// label is printed on a line of its own and the number drops into the text.
+#[test]
+fn a_dropped_number_waits_past_a_chapter_label() {
+    if !have_backend() {
+        return;
+    }
+    const NUMBER_DROPS: &str =
+        "drop_caps = true\ndrop_cap_of = \"chapter_number\"\ndrop_cap_lines = 2";
+    let usfm = TWO_CHAPTERS
+        .replace("\\c 1\n", "\\c 1\n\\cl Chapter 1\n")
+        .replace("\\c 2\n", "\\c 2\n\\cl Chapter 2\n");
+    for columns in COLUMNS {
+        let b = built_from(&usfm, columns, "", "", NUMBER_DROPS);
+        let number = b.number("1");
+        let text_left = |l: &Line| {
+            l.marks
+                .iter()
+                .filter(|m| m.size <= BODY + 0.1)
+                .map(|m| m.x)
+                .fold(f64::INFINITY, f64::min)
+        };
+        let mut body: Vec<&Line> = b
+            .lines
+            .iter()
+            .filter(|l| l.page == number.page && l.sizes().iter().any(|s| (s - BODY).abs() < 0.01))
+            .filter(|l| text_left(l) < b.column(0).1)
+            .collect();
+        body.sort_by(|a, b| b.y.partial_cmp(&a.y).unwrap());
+        let label = body
+            .iter()
+            .position(|l| l.text().contains("Chapter"))
+            .expect("the label is printed");
+        assert!(
+            body[label].y > number.y + 1.0,
+            "{columns} columns: the label stands above the number, not beside it"
+        );
+        let (l, _) = b.column(0);
+        let first = body[label + 1];
+        let second = body[label + 2];
+        assert!(
+            text_left(first) > number.x + 10.0 && text_left(second) > number.x + 10.0,
+            "{columns} columns: the text under the label clears the number: {} and {} against {}",
+            text_left(first),
+            text_left(second),
+            number.x
+        );
+        assert!(
+            body.iter()
+                .skip(label + 3)
+                .any(|line| (text_left(line) - l).abs() < 0.5),
+            "{columns} columns: a later line returns to the margin"
+        );
+    }
+}
+
 /// **A chapter can open a new column** (`contents.chapter_starts`). In two
 /// columns that is the top of column B of the same page; in one column the
 /// next frame is the next page.

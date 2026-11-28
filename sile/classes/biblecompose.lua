@@ -4587,6 +4587,11 @@ function class:registerXmlCommands ()
             SILE.settings:set("current.hangAfter", -sc.hang_carry.lines)
          end
          sc.in_para = not in_note
+         -- A chapter label carries the chapter (USJ puts `<chapter>` inside
+         -- it) but is not the chapter's text: a number dropped into it would
+         -- hang beside the label's one line and down into the text under it,
+         -- which makes no room for it. It waits for that text instead.
+         sc.in_label = options.style == "cl"
          local align = alignment(s)
          styled(selector, function ()
             if align then
@@ -4599,6 +4604,7 @@ function class:registerXmlCommands ()
             end
          end)
          sc.in_para = false
+         sc.in_label = false
       end)
       -- Before the space below, so a paragraph and the references it gathered
       -- stay one block rather than two separated by it.
@@ -4969,9 +4975,10 @@ function class:registerXmlCommands ()
          -- heading's face. It waits for the first paragraph instead, as the
          -- printed page has it: the heading, then the figure in the text.
          -- So does one set between blocks, in no paragraph at all: what a
-         -- hidden chapter label (`\cl`) leaves behind is its anchor.
+         -- hidden chapter label (`\cl`) leaves behind is its anchor, and so
+         -- does one inside a label that is printed.
          local sc = scratch()
-         if sc.in_heading or not (sc.in_para or sc.in_poetry) then
+         if sc.in_heading or sc.in_label or not (sc.in_para or sc.in_poetry) then
             sc.pending_drop = drop
             return
          end

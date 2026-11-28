@@ -873,6 +873,61 @@ fn the_foot_line_is_set_in_its_own_style() {
     assert!(foot.sizes().contains(&11.0), "{:?}", foot.sizes());
 }
 
+/// **The head and foot start at the margin under a drop cap.** A drop cap's
+/// hanging indent lasts until its paragraph ends, and SILE clears it only
+/// after the page that paragraph's end finished has been output: a page that
+/// ended there had its head and foot set under the hang, the left slot
+/// pushed in by the drop cap's width. A chapter of one long paragraph makes
+/// every page end that way.
+#[test]
+fn the_head_and_foot_start_at_the_margin_under_a_drop_cap() {
+    if !have_backend() {
+        return;
+    }
+    let mut usfm = String::from("\\id GEN\n\\h Genesis\n\\c 1\n\\p\n");
+    for v in 1..=60 {
+        usfm.push_str(&format!(
+            "\\v {v} And God saw everything that he had made, and, behold, it was \
+             very good. And the evening and the morning were the sixth day.\n"
+        ));
+    }
+    let slots = "header_left = \"{Page}\"\nheader_center = \"\"\nheader_right = \"\"\n\
+                 footer_left = \"{Page}\"\nfooter_center = \"\"\nfooter_right = \"\"\n";
+    let b = built(
+        &usfm,
+        &format!(
+            "[page]\ncolumns = 1\n[contents]\ndrop_caps = true\ndrop_cap_of = \"chapter_number\"\n\
+             [headers.left_page]\n{slots}[headers.right_page]\n{slots}"
+        ),
+        "",
+    );
+    let last = b.lines.iter().map(|l| l.page).max().expect("pages");
+    assert!(last >= 3, "the paragraph runs over several pages: {last}");
+    for page in 1..=last {
+        let lines: Vec<&Line> = b.lines.iter().filter(|l| l.page == page).collect();
+        let margin = lines
+            .iter()
+            .filter(|l| l.sizes().iter().any(|s| (s - BODY).abs() < 0.01))
+            .map(|l| l.left())
+            .fold(f64::INFINITY, f64::min);
+        let head = lines
+            .iter()
+            .max_by(|a, c| a.y.partial_cmp(&c.y).expect("numbers"))
+            .expect("a head");
+        let foot = lines
+            .iter()
+            .min_by(|a, c| a.y.partial_cmp(&c.y).expect("numbers"))
+            .expect("a foot");
+        for (name, line) in [("head", head), ("foot", foot)] {
+            assert!(
+                (line.left() - margin).abs() < 0.5,
+                "page {page}: the {name} starts at {} with the margin at {margin}",
+                line.left()
+            );
+        }
+    }
+}
+
 /// **The dropped initial takes the `initial` style's border.**
 #[test]
 fn the_dropped_initial_can_be_boxed() {

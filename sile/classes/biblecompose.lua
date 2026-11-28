@@ -1818,6 +1818,16 @@ function set_line (frame, slots, selector)
       SILE.settings:set("document.lskip", SILE.types.node.glue())
       SILE.settings:set("document.rskip", SILE.types.node.glue())
       SILE.settings:set("typesetter.parfillskip", SILE.types.node.glue())
+      -- Nor the body's hanging indent. A drop cap's hang lasts until its
+      -- paragraph is ended, and SILE clears it only after the page that
+      -- paragraph's end finished has been output: a page ending there had
+      -- its head and foot set under the hang, the left slot pushed in by
+      -- the width of the drop cap. Inside `typesetNaturally`'s own
+      -- `temporarily`, so the body's hang is back when this is done.
+      SILE.settings:set("current.hangIndent", nil)
+      SILE.settings:set("linebreak.hangIndent", nil)
+      SILE.settings:set("current.hangAfter", nil)
+      SILE.settings:set("linebreak.hangAfter", nil)
       -- Each line in its own style — the head in `head`, the foot in
       -- `folio` — and in its colour as well as its face: a rubricated head
       -- is red.

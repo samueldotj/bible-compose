@@ -102,6 +102,10 @@ pub enum BackendEvent {
     Log(LogLine),
     /// The document has this many pages set.
     Page(u32),
+    /// Still working. Sent a few times a second while the typesetter runs,
+    /// because Typst says nothing until it has finished: the application
+    /// turns the time it has taken into an estimate for the progress bar.
+    Tick,
 }
 
 /// Cooperative cancellation, shared with whoever can press the button.

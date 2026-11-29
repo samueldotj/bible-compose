@@ -405,6 +405,8 @@ pub fn build_with(
         .or_else(|| pages::estimate(doc, &request.settings))
         .or_else(|| remembered_pages(&request.project_root));
     let pages = AtomicU32::new(0);
+    let pace = pages::pace();
+    let started = std::time::Instant::now();
     let outcome = {
         let reporter = &*reporter;
         backend.run(&job, cancel, &mut |event| match event {
@@ -421,6 +423,17 @@ pub fn build_with(
                     let _ = writeln!(file, "{stream}: {}", line.text);
                 }
                 reporter.log(stream, line.text);
+            }
+            BackendEvent::Tick => {
+                // Only while nothing real has been said: once pages are
+                // reported, they are the progress.
+                if let (Some(expected), 0) = (expected, pages.load(Ordering::Relaxed)) {
+                    reporter.estimate(pages::estimated_fraction(
+                        started.elapsed().as_secs_f64(),
+                        expected,
+                        pace,
+                    ));
+                }
             }
             BackendEvent::Page(done) => {
                 // Highest seen rather than last reported. A bar that goes
@@ -470,6 +483,7 @@ pub fn build_with(
     let set = pages.load(Ordering::Relaxed);
     remember_pages(&request.project_root, set);
     pages::remember(&shape, set);
+    pages::remember_pace(started.elapsed().as_secs_f64(), set);
 
     reporter.advance(BuildState::Publishing);
     if let Err(e) = publish(&outcome.pdf, &destination) {

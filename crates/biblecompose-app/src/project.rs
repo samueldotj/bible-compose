@@ -600,6 +600,10 @@ pub fn load(root: &Utf8Path, plan: &BookPlan) -> Loaded {
     load_with_front(root, plan, None)
 }
 
+/// Writes the built-in front matter's USFM for a publication holding these
+/// books.
+pub type FrontTemplate<'a> = &'a dyn Fn(&[BookCode]) -> String;
+
 /// [`load`], giving the project `front` as its front matter when the folder
 /// has none.
 ///
@@ -612,11 +616,7 @@ pub fn load(root: &Utf8Path, plan: &BookPlan) -> Loaded {
 ///
 /// `front` is given the books the publication includes, because the title
 /// page says which testaments it holds.
-pub fn load_with_front(
-    root: &Utf8Path,
-    plan: &BookPlan,
-    front: Option<&dyn Fn(&[BookCode]) -> String>,
-) -> Loaded {
+pub fn load_with_front(root: &Utf8Path, plan: &BookPlan, front: Option<FrontTemplate>) -> Loaded {
     let mut found = discover(root);
     let mut builtin_front = false;
     if let Some(template) = front {

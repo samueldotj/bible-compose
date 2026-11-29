@@ -424,6 +424,11 @@ pub enum WireBuildEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         expected: Option<u32>,
     },
+    /// An estimate of how far typesetting has got, from the time taken; shown
+    /// as a percentage, never as pages.
+    Estimate {
+        fraction: f32,
+    },
     /// Not one of `BuildEvent`'s: the frontend needs to know the stream has
     /// ended even when the build died before reaching a terminal state.
     Finished {
@@ -2139,6 +2144,7 @@ fn wire_event(event: BuildEvent) -> WireBuildEvent {
             path: path.to_string(),
         },
         BuildEvent::Pages { done, expected } => WireBuildEvent::Pages { done, expected },
+        BuildEvent::Estimate { fraction } => WireBuildEvent::Estimate { fraction },
     }
 }
 

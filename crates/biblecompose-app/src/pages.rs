@@ -221,6 +221,63 @@ fn store() -> Option<Utf8PathBuf> {
     Some(root.join("biblecompose").join("pages"))
 }
 
+/// Seconds of typesetting per page on this machine, before one has been
+/// measured: a release build set 268 pages of Gujarati in two columns in 4.7 s
+/// and 2,247 of Tamil in 44 s, about 0.02 s a page either way.
+pub const DEFAULT_PACE: f64 = 0.02;
+
+/// Where this machine's typesetting pace is remembered.
+fn pace_store() -> Option<Utf8PathBuf> {
+    Some(store()?.with_file_name("pace"))
+}
+
+/// Seconds of typesetting per page, as measured on this machine.
+///
+/// The typesetter reports nothing until it has finished, so the progress bar
+/// is driven by time: the pages expected, at this pace. Measured rather than
+/// fixed, because a laptop and a workstation differ by more than any setting.
+pub fn pace() -> f64 {
+    pace_store()
+        .and_then(|p| std::fs::read_to_string(p.as_std_path()).ok())
+        .and_then(|t| t.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(DEFAULT_PACE)
+}
+
+/// Fold one build's pace into the remembered one.
+///
+/// Weighted towards the newest, so the estimate follows the machine and the
+/// kind of book it has been setting lately, and one unusual build does not
+/// throw it. Best-effort, as [`remember`] is.
+pub fn remember_pace(seconds: f64, pages: u32) {
+    if pages == 0 || !(seconds.is_finite() && seconds > 0.0) {
+        return;
+    }
+    let measured = seconds / f64::from(pages);
+    let blended = match pace_store()
+        .and_then(|p| std::fs::read_to_string(p.as_std_path()).ok())
+        .and_then(|t| t.trim().parse::<f64>().ok())
+    {
+        Some(old) if old.is_finite() && old > 0.0 => old * 0.4 + measured * 0.6,
+        _ => measured,
+    };
+    let Some(path) = pace_store() else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent.as_std_path());
+    }
+    let _ = std::fs::write(path.as_std_path(), format!("{blended}\n"));
+}
+
+/// How far through typesetting a build probably is, from how long it has
+/// run: never 1, because an estimate that has run out is still not done.
+pub fn estimated_fraction(elapsed: f64, expected_pages: u32, pace: f64) -> f32 {
+    let total = f64::from(expected_pages) * pace;
+    if total <= 0.0 {
+        return 0.0;
+    }
+    (elapsed / total).clamp(0.0, 0.95) as f32
+}
+
 /// How many pages a build in this shape came to, if one has been.
 pub fn remembered(shape: &Shape) -> Option<u32> {
     remembered_in(store()?.as_path(), shape)
@@ -273,6 +330,18 @@ fn remember_in(path: &Utf8Path, shape: &Shape, pages: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The estimate is time against the expected pages at this pace, and
+    /// never reaches the end on its own: a build that runs long holds at 95%
+    /// rather than claiming to be done.
+    #[test]
+    fn the_estimate_follows_the_clock_and_stops_short_of_done() {
+        assert_eq!(estimated_fraction(0.0, 100, 0.02), 0.0);
+        assert!((estimated_fraction(1.0, 100, 0.02) - 0.5).abs() < 1e-6);
+        assert_eq!(estimated_fraction(10.0, 100, 0.02), 0.95);
+        // Nothing to measure against says nothing.
+        assert_eq!(estimated_fraction(1.0, 0, 0.02), 0.0);
+    }
     use biblecompose_config::{settings, ConfigDocument};
 
     /// A document of these books and no content.

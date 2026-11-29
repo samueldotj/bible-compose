@@ -338,6 +338,8 @@ export type BuildEvent =
   | { kind: "backend"; version: string }
   | { kind: "output"; path: string }
   | { kind: "pages"; done: number; expected?: number }
+  /** How far typesetting has probably got, from the time taken: 0 to just under 1. */
+  | { kind: "estimate"; fraction: number }
   | { kind: "logFile"; path: string }
   | { kind: "finished"; state: BuildState };
 

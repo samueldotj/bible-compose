@@ -92,6 +92,8 @@ impl Backend for TypstBackend {
                     .detail(e.to_string())
             })?;
 
+        // A heartbeat for the progress bar, a few times a second.
+        let mut last_tick = std::time::Instant::now();
         let result = loop {
             if cancel.is_cancelled() {
                 // Walk away; see the module comment.
@@ -100,6 +102,10 @@ impl Backend for TypstBackend {
                     code::CANCELLED,
                     "the build was cancelled",
                 ));
+            }
+            if last_tick.elapsed() >= Duration::from_millis(200) {
+                last_tick = std::time::Instant::now();
+                report(BackendEvent::Tick);
             }
             match rx.recv_timeout(Duration::from_millis(50)) {
                 Ok(r) => break r,

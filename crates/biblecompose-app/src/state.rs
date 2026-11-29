@@ -117,6 +117,16 @@ pub enum BuildEvent {
         done: u32,
         expected: Option<u32>,
     },
+    /// How far through typesetting the build probably is, from 0 to just
+    /// under 1, while the typesetter is working and has reported no pages.
+    ///
+    /// **An estimate, and named as one**: the typesetter says nothing until it
+    /// has finished, so this is the time taken against the time the expected
+    /// pages took at this machine's pace. The window shows it as a percentage
+    /// and never as a page count.
+    Estimate {
+        fraction: f32,
+    },
     /// The published PDF.
     Output(camino::Utf8PathBuf),
     /// Where the backend's output is being written, announced before the run
@@ -180,6 +190,10 @@ impl BuildReporter {
 
     pub fn pages(&self, done: u32, expected: Option<u32>) {
         let _ = self.tx.send(BuildEvent::Pages { done, expected });
+    }
+
+    pub fn estimate(&self, fraction: f32) {
+        let _ = self.tx.send(BuildEvent::Estimate { fraction });
     }
 
     pub fn output(&self, path: camino::Utf8PathBuf) {

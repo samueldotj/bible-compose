@@ -42,10 +42,12 @@
     [#metadata((w: w, p: placement, y: me.y, page: me.page))<bc-mnum>]
     let all = query(<bc-mnum>)
     let i = MNUM.get().first() - 1
-    // The first layout pass has no markers yet: take a group of one.
-    if i >= all.len() { all = range(i + 1).map(_ => (value: (w: w, p: placement, y: me.y, page: me.page))) }
+    // Before the markers are known — the first layout pass — every number is
+    // a group of one. (Not a stand-in list of every number before it, which
+    // grew quadratically and took 13 GB on a New Testament.)
+    let known = i < all.len()
     let same(j) = {
-      if j < 0 or j >= all.len() { return false }
+      if not known or j < 0 or j >= all.len() { return false }
       let m = all.at(j).value
       m.page == me.page and m.p == placement and calc.abs((m.y - me.y).pt()) < 0.5
     }
@@ -54,8 +56,9 @@
     let last = i
     while same(last + 1) { last += 1 }
     let between = SIZE * 0.3
-    let total = range(first, last + 1).map(j => all.at(j).value.w).sum(default: 0pt) + between * (last - first)
-    let before = range(first, i).map(j => all.at(j).value.w + between).sum(default: 0pt)
+    let width(j) = if known { all.at(j).value.w } else { w }
+    let total = range(first, last + 1).map(width).sum(default: 0pt) + between * (last - first)
+    let before = range(first, i).map(j => width(j) + between).sum(default: 0pt)
     let (l, r) = column-edges(me.x, me.page)
     let gap = len(opt("margingap", "4pt"))
     let x = if placement == "left_margin" { l - gap - total + before } else { r + gap + before }

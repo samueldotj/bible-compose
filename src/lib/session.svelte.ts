@@ -129,6 +129,12 @@ export class Session {
   pagesDone = $state(0);
   pagesExpected = $state<number | null>(null);
   /**
+   * How far typesetting has probably got, while the typesetter has said
+   * nothing yet: an estimate from the time taken, shown as a percentage and
+   * never as pages.
+   */
+  estimate = $state<number | null>(null);
+  /**
    * Where the backend's own output is being written (SILE-006).
    *
    * There is no log pane any more — the button that opened it is now the one
@@ -782,6 +788,9 @@ export class Session {
         this.pagesDone = event.done;
         this.pagesExpected = event.expected ?? null;
         break;
+      case "estimate":
+        this.estimate = event.fraction;
+        break;
       case "finished":
         this.buildState = event.state;
         this.building = false;
@@ -802,14 +811,17 @@ export class Session {
    * overshooting it is normal rather than exceptional.
    */
   get progress(): number | null {
-    if (!this.pagesExpected || this.pagesDone === 0) return null;
-    return Math.min(this.pagesDone / this.pagesExpected, 0.99);
+    if (this.pagesExpected && this.pagesDone > 0) {
+      return Math.min(this.pagesDone / this.pagesExpected, 0.99);
+    }
+    return this.estimate === null ? null : Math.min(this.estimate, 0.99);
   }
 
   #forgetBuild(): void {
     this.log = [];
     this.pagesDone = 0;
     this.pagesExpected = null;
+    this.estimate = null;
     this.logFile = null;
     this.buildDiagnostics = [];
     this.output = null;

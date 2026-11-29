@@ -72,7 +72,9 @@
 
   const description = $derived.by(() => {
     if (session.building) {
-      if (session.pagesDone === 0) return t("starting");
+      if (session.pagesDone === 0) {
+        return session.estimate === null ? t("starting") : phrases().aboutPercent(Math.round(session.estimate * 100));
+      }
       return phrases().pagesSoFar(session.pagesDone, session.pagesExpected);
     }
     if (session.project?.blocked && !session.built) return phrases().errorsMustBeFixed(session.errorCount);
@@ -83,7 +85,7 @@
 
 <Inspector kicker={`${navTitle(tab.nav)} › ${tabTitle(tab)}`} {title} {description}>
   {#if session.building}
-    <div class="track" role="progressbar" aria-valuemin={0} aria-valuemax={session.pagesExpected ?? undefined} aria-valuenow={session.progress === null ? undefined : session.pagesDone} aria-label={t("typesettingProgress")}>
+    <div class="track" role="progressbar" aria-valuemin={0} aria-valuemax={session.pagesExpected ?? undefined} aria-valuenow={session.progress === null ? undefined : session.pagesDone > 0 ? session.pagesDone : undefined} aria-label={t("typesettingProgress")}>
       {#if session.progress !== null}
         <div class="fill" style:inline-size="{session.progress * 100}%"></div>
       {:else}

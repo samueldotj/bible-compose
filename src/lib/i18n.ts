@@ -359,6 +359,8 @@ export interface Phrases {
   readonly textBlock: (page: string, block: string) => string;
   /** `page 41 of about 88`. */
   readonly pagesSoFar: (done: number, expected: number | null) => string;
+  /** `typesetting · about 40%`, while the typesetter has said nothing yet. */
+  readonly aboutPercent: (percent: number) => string;
   readonly errorsMustBeFixed: (count: number) => string;
   /** `2 settings in your files can't be used by this version`. */
   readonly invalidKeys: (count: number) => string;
@@ -949,6 +951,7 @@ export const EN: Catalogue = {
     textBlock: (page, block) => `${page} · text block ${block}`,
     pagesSoFar: (done, expected) =>
       expected ? `page ${done} of about ${expected}` : `page ${done}`,
+    aboutPercent: (percent) => `typesetting · about ${percent}%`,
     invalidKeys: (count) =>
       count === 1
         ? "1 setting in your files can't be used by this version:"

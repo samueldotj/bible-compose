@@ -39,7 +39,7 @@ fn logs(events: &[BackendEvent]) -> Vec<LogLine> {
         .iter()
         .filter_map(|e| match e {
             BackendEvent::Log(l) => Some(l.clone()),
-            BackendEvent::Page(_) => None,
+            BackendEvent::Page(_) | BackendEvent::Tick => None,
         })
         .collect()
 }

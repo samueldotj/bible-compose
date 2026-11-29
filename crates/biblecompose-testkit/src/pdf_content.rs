@@ -317,6 +317,7 @@ pub(crate) fn interpret(
                     && prev.face == face.name
                 {
                     prev.text.push_str(word);
+                    prev.end = xe;
                     word.clear();
                     *last_end = Some((page, y, xe));
                     return;
@@ -325,6 +326,7 @@ pub(crate) fn interpret(
             marks.push(Mark {
                 page,
                 x,
+                end: xe,
                 y,
                 size: msize,
                 text: std::mem::take(word),

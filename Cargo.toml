@@ -84,9 +84,11 @@ strip = true
 [profile.dev.package."*"]
 opt-level = 2
 
-# Typst's line breaker, with one change (vendor/typst-layout/BIBLECOMPOSE.md):
-# in justified text a line holding a lone word costs more than a loosely
-# spaced one, as it did in SILE. Without it, narrow columns of long Tamil
-# words came out with a word alone on every few lines.
+# Typst's line breaker, with three changes (vendor/typst-layout/BIBLECOMPOSE.md):
+# a looser line always costs more, a gap twice as wide eight times as much,
+# and a lone word is priced by its room. Without it, narrow columns of long Tamil
+# words came out with a word alone on every few lines. And no break before a
+# paragraph's first word, which left ragged poetry with an empty first line;
+# and a ragged line priced by the room it leaves, not as if to be justified.
 [patch.crates-io]
 typst-layout = { path = "vendor/typst-layout" }

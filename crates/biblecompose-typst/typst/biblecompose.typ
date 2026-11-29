@@ -31,8 +31,17 @@
   first-line-indent: (amount: LEAD, all: true),
   // Emergency stretch, as the class gives every measure: in a narrow column
   // of long unhyphenated words a loose line must cost less than a lone word.
-  justification-limits: (spacing: (min: 100% * 2 / 3, max: float(sys.inputs.at("stretch", default: "150")) * 1%)),
-  linebreaks: sys.inputs.at("linebreaks", default: auto))
+  justification-limits: (spacing: (min: 100% * 2 / 3, max: float(sys.inputs.at("stretch", default: "150")) * 1%),
+    // Where words are not broken across lines (Tamil and the other scripts
+    // pre-flight turns hyphenation off for), letters may close up a little,
+    // never open: a line a few points too long for two long words then fits,
+    // where it would leave one of them alone. Never wider — a word alone must
+    // stay a word alone to the line breaker. Hyphenated text needs none.
+    tracking: (min: if flag("hyphenate") { 0em } else { -0.02em }, max: 0em)),
+  // Optimized, ragged text too: Typst's default for unjustified text fills
+  // each line in turn and leaves a short line before a long word, where the
+  // paragraph taken as a whole could have evened them out.
+  linebreaks: sys.inputs.at("linebreaks", default: "optimized"))
 // The note area as the class sets it: no rule, the first note a line of the
 // text's leading under the text, and each next one closer than the lines of
 // a note — the class's 1ex between notes, measured from the ink rather than

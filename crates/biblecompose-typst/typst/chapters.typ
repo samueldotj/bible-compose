@@ -532,8 +532,11 @@
   let toc = [#metadata((name: a.at("tocname", default: name), code: code))<bc-toc>]
   bookmark(name, 1, name: code)
   toc
-  // Across both columns: the title comes before the columns open.
+  // Across both columns: the title comes before the columns open. The marks
+  // either side of it keep the column rule out of it.
+  [#metadata(code)<bc-title-top>]
   title
+  [#metadata(code)<bc-title-end>]
   let cs = opt("chapterstarts", "continuous")
   // Padded only for a side column: a pad is a container, and a page break
   // cannot fall inside one.

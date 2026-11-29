@@ -205,7 +205,20 @@
       // Down the middle of the gutter; or, with a centre column there, one
       // down each side of it.
       let xs = if NOTE-COL > 0pt { (x0 + GUTTER, x0 + COL-GUTTER - GUTTER) } else { (x0 + GUTTER / 2,) }
-      for x in xs { vrule(x, MT, TEXT-BOTTOM, gut, rule-ink("columnrulecolor")) }
+      // Not through a book's title, which runs across the columns: the
+      // rule stops above it and starts again where the columns open.
+      let p = here().page()
+      let on-page(lbl) = query(lbl).filter(m => m.location().page() == p).map(m => m.location().position().y)
+      let tops = on-page(<bc-title-top>)
+      let ends = on-page(<bc-title-end>)
+      let spans = ()
+      let y0 = MT
+      for (i, t) in tops.enumerate() {
+        if t > y0 { spans.push((y0, t)) }
+        y0 = calc.max(y0.pt(), ends.at(i, default: TEXT-BOTTOM).pt()) * 1pt
+      }
+      if y0 < TEXT-BOTTOM { spans.push((y0, TEXT-BOTTOM)) }
+      for (a, b) in spans { for x in xs { vrule(x, a, b, gut, rule-ink("columnrulecolor")) } }
     }
   }
   if flag("notelines") {

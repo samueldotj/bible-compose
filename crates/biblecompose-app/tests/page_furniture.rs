@@ -240,6 +240,35 @@ fn rules_under_the_head_over_the_foot_and_down_the_gutter() {
     );
 }
 
+/// **The gutter rule does not run through a book's title**: the title spans
+/// both columns, so on the page a book opens the rule starts below it.
+#[test]
+fn the_gutter_rule_starts_below_the_book_title() {
+    if !have_backend() {
+        return;
+    }
+    let usfm = PARAGRAPHS.replacen("\\h Genesis\n", "\\h Genesis\n\\mt1 Genesis\n", 1);
+    let b = built(&usfm, "[page]\ncolumns = 2\ncolumn_rule = \"0.5pt\"\n", "");
+    let title = b
+        .lines
+        .iter()
+        .find(|l| {
+            l.page == 1
+                && l.text().contains("Genesis")
+                && l.marks.iter().any(|m| m.size > BODY * 1.5)
+        })
+        .expect("the book's title on page 1");
+    let rules = rules_on(&b, 1);
+    let down: Vec<_> = rules.iter().filter(|r| r.is_vertical()).collect();
+    assert_eq!(down.len(), 1, "one gutter rule: {rules:?}");
+    let top = down[0].y1.max(down[0].y2);
+    assert!(
+        top < title.y,
+        "the rule starts at {top:.1}, above the title's baseline at {:.1}",
+        title.y
+    );
+}
+
 /// **Each rule has its own weight, ink and distance from the text**: a named
 /// weight is its thickness, each is drawn in its own colour, and the head and
 /// foot rules stand their gap off the text block.
@@ -1305,21 +1334,119 @@ fn a_justified_line_does_not_leave_a_word_alone() {
     if !have_backend() {
         return;
     }
-    const V16: &str = "யாக்கோபு மரியாளுடைய புருஷனாகிய யோசேப்பைப் பெற்றான்; \
-        மரியாளிடத்தில் கிறிஸ்து எனப்படுகிற இயேசு பிறந்தார்.";
-    const V17: &str = "இவ்விதமாக உண்டான தலைமுறைகளெல்லாம் ஆபிரகாம்முதல் \
-        தாவீதுவரைக்கும் பதினாலு தலைமுறைகளும்; தாவீதுமுதல் பாபிலோனுக்குச் \
-        சிறைப்பட்டுப்போன காலம்வரைக்கும் பதினாலு தலைமுறைகளும்; \
-        பாபிலோனுக்குச் சிறைப்பட்டுப்போன காலம்முதல் கிறிஸ்துவரைக்கும் \
-        பதினான்கு தலைமுறைகளாகும்.";
-    let usfm = format!("\\id MAT\n\\h மத்தேயு\n\\c 1\n\\p\n\\v 16 {V16}\n\\v 17 {V17}\n");
-    let b = built(
+    no_word_alone(concat!(
+        "\\v 16 யாக்கோபு மரியாளுடைய புருஷனாகிய யோசேப்பைப் பெற்றான்; ",
+        "மரியாளிடத்தில் கிறிஸ்து எனப்படுகிற இயேசு பிறந்தார்.\n",
+        "\\v 17 இவ்விதமாக உண்டான தலைமுறைகளெல்லாம் ஆபிரகாம்முதல் ",
+        "தாவீதுவரைக்கும் பதினாலு தலைமுறைகளும்; தாவீதுமுதல் பாபிலோனுக்குச் ",
+        "சிறைப்பட்டுப்போன காலம்வரைக்கும் பதினாலு தலைமுறைகளும்; ",
+        "பாபிலோனுக்குச் சிறைப்பட்டுப்போன காலம்முதல் கிறிஸ்துவரைக்கும் ",
+        "பதினான்கு தலைமுறைகளாகும்.\n",
+    ));
+}
+
+/// **And a line a few points too long closes up rather than strand a word**:
+/// Matthew 5:21, where `இருப்பான் என்பதும், முன்னோர்களுக்குச்` is 3pt wider
+/// than the column and its two spaces can give less than 2pt. Every other
+/// break left `என்பதும்,` alone; where words are not hyphenated, letters may
+/// now close up by up to 0.02em, and the line fits.
+/// (`சொல்லப்பட்டதென்று` stands alone whatever is done: it fits beside
+/// neither neighbour. It spans more than a third of the column, so it is not
+/// counted.)
+#[test]
+fn a_line_a_little_too_long_closes_up_rather_than_strand_a_word() {
+    if !have_backend() {
+        return;
+    }
+    no_word_alone(concat!(
+        "\\v 21 \\wj கொலை செய்யாதிருப்பாயாக என்பதும், கொலைசெய்கிறவன் ",
+        "நியாயத்தீர்ப்பிற்கு உரியவனாக இருப்பான் என்பதும், முன்னோர்களுக்குச் ",
+        "சொல்லப்பட்டதென்று கேள்விப்பட்டிருக்கிறீர்கள்.\\wj*\n",
+        "\\v 22 \\wj நான் உங்களுக்குச் சொல்லுகிறேன்; தன் சகோதரனை ",
+        "நியாயமில்லாமல் கோபித்துக்கொள்பவன் நியாயத்தீர்ப்பிற்கு உரியவனாக ",
+        "இருப்பான்.\\wj*\n",
+    ));
+}
+
+/// **A dreadful line costs more than a bad one**: Matthew 3:14, where Typst
+/// as released set `நான்` and `உம்மாலே` alone on a line 100pt apart — its
+/// cost stops rising at ten times a space's stretch, so that line cost no more
+/// than one with a 47pt gap. `நான் உம்மாலே ஞானஸ்நானம்` and then
+/// `பெறவேண்டியதாயிருக்க, நீர்` is the best this column allows, and the
+/// patched line breaker (`vendor/typst-layout`) now takes it.
+#[test]
+fn the_line_breaker_tells_a_wide_gap_from_a_wider_one() {
+    if !have_backend() {
+        return;
+    }
+    let b = tamil(concat!(
+        "\\v 14 யோவான் அவருக்குத் தடைசெய்து: நான் உம்மாலே ஞானஸ்நானம் ",
+        "பெறவேண்டியதாயிருக்க, நீர் என்னிடத்தில் வரலாமா என்றான்.\n",
+        "\\v 15 இயேசு அவனுக்கு மறுமொழியாக: இப்பொழுது இதற்கு சம்மதி.\n",
+    ));
+    let widest = widest_gap(&b);
+    assert!(
+        widest < 70.0,
+        "the widest gap between words is {widest:.0}pt; it was 103 with the old cost, \
+         and 47 is the least this paragraph allows"
+    );
+}
+
+/// **A gap twice as wide costs eight times as much, however wide**: Matthew
+/// 7:13 in Tamil, justified. With the cost of a loose line capped, and then
+/// growing only a little, `வாசல் அகலமும்,` was set with one 96pt gap where
+/// `வாசல் அகலமும், வழி` would have spread 41pt between each word.
+#[test]
+fn a_very_wide_gap_costs_more_than_two_wide_ones() {
+    if !have_backend() {
+        return;
+    }
+    let b = tamil(concat!(
+        "\\v 13 \\wj குறுகின வாசல்வழியாக உள்ளே பிரவேசியுங்கள்; அழிவிற்குப்போகிற வாசல் அகலமும், வழி விசாலமுமாக இருக்கிறது; அதின்வழியாக பிரவேசிக்கிறவர்கள் அநேகர்.\\wj*\n",
+        "\\v 14 \\wj ஜீவனுக்குப்போகிற வாசல் குறுகினதும், வழி நெருக்கமுமாக இருக்கிறது; அதைக் கண்டுபிடிக்கிறவர்கள் சிலர்.\\wj*\n",
+    ));
+    let widest = widest_gap(&b);
+    assert!(
+        widest < 75.0,
+        "the widest gap between words is {widest:.0}pt; it was 99 with the capped cost, \
+         and 64 is what the cubic cost gives"
+    );
+}
+
+/// The widest space between two runs on any body line of page 1.
+fn widest_gap(b: &Built) -> f64 {
+    b.lines
+        .iter()
+        .filter(|l| l.page == 1)
+        .flat_map(|l| {
+            let body: Vec<_> = l
+                .marks
+                .iter()
+                .filter(|m| (m.size - 9.2).abs() < 0.05)
+                .collect();
+            body.windows(2)
+                .map(|w| w[1].x - w[0].end)
+                .collect::<Vec<_>>()
+        })
+        .fold(0.0f64, f64::max)
+}
+
+/// One Tamil paragraph, set as the IRV project sets it: 9.2pt Mukta Malar in
+/// two columns of a 6×9in page.
+fn tamil(verses: &str) -> Built {
+    let usfm = format!("\\id MAT\n\\h மத்தேயு\n\\c 1\n\\p\n{verses}");
+    built(
         &usfm,
         "[project]\nlanguage = \"ta\"\n[page]\nsize = \"6x9in\"\ncolumns = 2\n\
          column_gap = \"18pt\"\n[typography]\nfont_size = \"9.2pt\"\n\
          leading = \"12.2pt\"\njustify = true\nfont_family = \"Mukta Malar\"\n",
         "",
-    );
+    )
+}
+
+/// No line of a Tamil paragraph but the last holding a short word alone.
+fn no_word_alone(verses: &str) {
+    let b = tamil(verses);
     // The body's own runs, line by line — not the verse numbers, not the
     // head — as how far across the column they reach. The text is not
     // compared: Tamil's reordered vowel signs come back from the PDF in
@@ -1352,5 +1479,122 @@ fn a_justified_line_does_not_leave_a_word_alone() {
     assert_eq!(
         alone, 0,
         "lines with a word alone, of a {column:.0}pt column: {spans:?}"
+    );
+}
+
+/// **Ragged poetry keeps its indent**: Matthew 5:3–8 in Tamil, ragged right.
+/// Optimized breaking, which ragged text now uses too, took the break Typst
+/// offers after a paragraph's first-line indent, and left an empty line
+/// holding only the indent with the verse below it at the margin (5:4 and
+/// 5:7). The patched line breaker offers no break before the first word.
+#[test]
+fn ragged_poetry_keeps_its_indent() {
+    if !have_backend() {
+        return;
+    }
+    let usfm = format!(
+        "\\id MAT\n\\h மத்தேயு\n\\c 1\n{}",
+        concat!(
+            "\\q\n",
+            "\\v 3 \\wj “ஆவியில் எளிமையுள்ளவர்கள் பாக்கியவான்கள்; பரலோகராஜ்யம் அவர்களுடையது.\\wj*\n",
+            "\\q\n",
+            "\\v 4 \\wj துயரப்படுகிறவர்கள் பாக்கியவான்கள்; அவர்கள் ஆறுதலடைவார்கள்.\\wj*\n",
+            "\\q\n",
+            "\\v 5 \\wj சாந்தகுணமுள்ளவர்கள் பாக்கியவான்கள்; அவர்கள் பூமியைச் சுதந்தரித்துக்கொள்வார்கள்.\\wj*\n",
+            "\\q\n",
+            "\\v 6 \\wj நீதியின்மேல் பசிதாகமுள்ளவர்கள் பாக்கியவான்கள்; அவர்கள் திருப்தியடைவார்கள்.\\wj*\n",
+            "\\q\n",
+            "\\v 7 \\wj இரக்கமுள்ளவர்கள் பாக்கியவான்கள்; அவர்கள் இரக்கம்பெறுவார்கள்.\\wj*\n",
+            "\\q\n",
+            "\\v 8 \\wj இருதயத்தில் சுத்தமுள்ளவர்கள் பாக்கியவான்கள்; அவர்கள் தேவனைத் தரிசிப்பார்கள்.\\wj*\n",
+            "\\q\n",
+        )
+    );
+    let b = built(
+        &usfm,
+        "[project]\nlanguage = \"ta\"\n[page]\nsize = \"6x9in\"\ncolumns = 2\n\
+         column_gap = \"18pt\"\n[typography]\nfont_size = \"9.2pt\"\n\
+         leading = \"12.2pt\"\njustify = false\nfont_family = \"Mukta Malar\"\n",
+        "",
+    );
+    let column = (b.right - b.left - 18.0) / 2.0;
+    // Each verse's number, and how far it stands in from its column's edge.
+    let insets: Vec<(String, f64)> = b
+        .lines
+        .iter()
+        .filter(|l| l.page == 1)
+        .flat_map(|l| &l.marks)
+        .filter(|m| m.size < 8.0 && m.text.chars().all(|c| c.is_ascii_digit()))
+        .map(|m| {
+            let edge = if m.x < b.left + column + 9.0 {
+                b.left
+            } else {
+                b.left + column + 18.0
+            };
+            (m.text.clone(), m.x - edge)
+        })
+        .collect();
+    assert!(insets.len() >= 5, "the verses' numbers: {insets:?}");
+    assert!(
+        insets.iter().all(|(_, d)| *d > 5.0),
+        "every verse of the poem starts indented: {insets:?}"
+    );
+}
+
+/// **A ragged line is priced by the room it leaves**: Matthew 6:25–26 in
+/// Tamil, ragged right. Typst prices a ragged line as if it were to be
+/// justified, by how far each space would stretch, so a line of one word with
+/// 115pt to spare cost about what a two-word line with 43pt did, and
+/// `26 வானத்துப்` stood alone. The patched line breaker prices the room at the
+/// end of the line instead, and no line but the last is left that empty.
+#[test]
+fn a_ragged_line_is_priced_by_the_room_it_leaves() {
+    if !have_backend() {
+        return;
+    }
+    let usfm = format!(
+        "\\id MAT\n\\h மத்தேயு\n\\c 1\n\\p\n{}",
+        concat!(
+            "\\v 25 \\wj ஆகவே, என்னத்தை உண்போம், என்னத்தைக் குடிப்போம் என்று உங்களுடைய வாழ்க்கைக்காகவும்; என்னத்தை உடுப்போம் என்று உங்களுடைய சரீரத்திற்காகவும் கவலைப்படாமலிருங்கள் என்று உங்களுக்குச் சொல்லுகிறேன்; உணவைவிட வாழ்க்கையும், உடையைவிட சரீரமும் விசேஷித்தவைகள் அல்லவா?\\wj*\n",
+            "\\v 26 \\wj வானத்துப் பறவைகளைக் கவனித்துப்பாருங்கள்; அவைகள் விதைக்கிறதுமில்லை, அறுக்கிறதுமில்லை, களஞ்சியங்களில் சேர்த்து வைக்கிறதுமில்லை; அவைகளையும் உங்களுடைய பரமபிதா பிழைப்பூட்டுகிறார்; அவைகளைவிட நீங்கள் விசேஷித்தவர்கள் அல்லவா?\\wj*\n",
+        )
+    );
+    let b = built(
+        &usfm,
+        "[project]\nlanguage = \"ta\"\n[page]\nsize = \"6x9in\"\ncolumns = 2\n\
+         column_gap = \"18pt\"\n[typography]\nfont_size = \"9.2pt\"\n\
+         leading = \"12.2pt\"\njustify = false\nfont_family = \"Mukta Malar\"\n",
+        "",
+    );
+    let column = (b.right - b.left - 18.0) / 2.0;
+    // How much of each body line is left empty at its end.
+    let rooms: Vec<f64> = b
+        .lines
+        .iter()
+        .filter(|l| l.page == 1)
+        .filter_map(|l| {
+            let body: Vec<_> = l
+                .marks
+                .iter()
+                .filter(|m| (m.size - 9.2).abs() < 0.05)
+                .collect();
+            let first = body.iter().map(|m| m.x).fold(f64::INFINITY, f64::min);
+            let end = body.iter().map(|m| m.end).fold(f64::NEG_INFINITY, f64::max);
+            let edge = if first < b.left + column + 9.0 {
+                b.left
+            } else {
+                b.left + column + 18.0
+            };
+            (!body.is_empty()).then_some(edge + column - end)
+        })
+        .collect();
+    assert!(rooms.len() > 5, "the paragraph is on page 1: {rooms:?}");
+    let worst = rooms[..rooms.len() - 1]
+        .iter()
+        .copied()
+        .fold(0.0f64, f64::max);
+    assert!(
+        worst < 100.0,
+        "a line leaves {worst:.0}pt empty; it was 115 with Typst's pricing: {rooms:?}"
     );
 }

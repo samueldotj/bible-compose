@@ -442,6 +442,10 @@ pub struct Mark {
     /// 1-based, in reading order.
     pub page: usize,
     pub x: f64,
+    /// Where the mark ends, from the font's glyph widths: `x` again for a
+    /// font that gives none. What the space between two words is measured
+    /// from.
+    pub end: f64,
     /// **Top-down, and negative.** SILE flips the page transform, so the top of
     /// the page is 0 and further down is further negative. Comparisons read the
     /// other way round from PDF's own convention: `a.y < b.y` means a is lower.

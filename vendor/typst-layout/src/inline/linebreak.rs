@@ -562,19 +562,46 @@ fn ratio_and_cost(
     (ratio, cost)
 }
 
+// BibleCompose: the costs of very loose lines and lone words.
+//
+// Typst clamps a stretched line's ratio at 10, so a line with a 40pt gap and
+// one with a 100pt gap cost the same, and so did a line with a lone word: the
+// line breaker could not tell a bad line from a dreadful one. Now:
+//
+// - a stretched line's badness stays 100 × ratio³ up to a ratio of 100, so a
+//   gap twice as wide always costs eight times as much (Matthew 7:13 in Tamil
+//   had one 96pt gap where two of 41pt would do: a cap, and then only linear
+//   growth past it, priced them nearly alike);
+// - a lone word, set flush left, is priced by the room it leaves, as one gap
+//   that wide — Typst's own formula, without the cap;
+// - an overfull line costs OVERFULL_BADNESS, far more than any of these, so
+//   no number of loose lines or lone words is traded for a line hanging into
+//   the margin.
+
+/// What a line too wide for the measure costs.
+const OVERFULL_BADNESS: f64 = 1e10;
+
+/// The highest ratio a stretched line is held to.
+const MAX_STRETCH_RATIO: f64 = 100.0;
+
+/// The room at the end of a ragged line, in ems, that counts as a ratio of 1.
+///
+/// BibleCompose: ragged text is priced by the room left at the end of its
+/// line, as TeX prices ragged-right text, not by how far its spaces would
+/// have to stretch to justify it. Typst's measure divided the room by the
+/// number of spaces, so a line of one short word with 115pt to spare cost
+/// little more than a line of two words with 43pt: Matthew 6:26 in Tamil came
+/// out with `26 வானத்துப்` alone on a line. Against a fixed 3em, a line's
+/// cost grows with the cube of its empty space, and the optimiser evens the
+/// edge out.
+const RAGGED_ROOM_EMS: f64 = 3.0;
+
 /// Determine the stretch ratio for a line given raw metrics.
 ///
 /// - A ratio < min_ratio indicates an overfull line.
 /// - A negative ratio indicates a line that needs shrinking.
 /// - A ratio of zero indicates a perfect line.
 /// - A positive ratio indicates a line that needs stretching.
-/// The ratio a justified line with a lone word in it is charged: above the
-/// clamp of 10 every stretched line is held to, so a lone word costs about
-/// five times the loosest line, and low enough that twenty of them still cost
-/// less than one overfull line. (At 20, two lone words outweighed an overfull
-/// line, and words wider than a column began to hang into the margin.)
-const LONE_WORD_RATIO: f64 = 13.0;
-
 fn raw_ratio(
     p: &Preparation,
     available_width: Abs,
@@ -592,16 +619,9 @@ fn raw_ratio(
         delta = Abs::zero();
     }
 
-    // BibleCompose: in justified text, a line that must stretch but has
-    // nowhere to stretch — one word, alone, set flush left — is worse than
-    // any loosely spaced line, which the clamp below would otherwise rank
-    // equal to it. Overfull lines still cost more.
-    if p.config.justify
-        && justifiables == 0
-        && delta > Abs::zero()
-        && stretchability <= Abs::zero()
-    {
-        return LONE_WORD_RATIO;
+    // BibleCompose: ragged text, priced by its room (see RAGGED_ROOM_EMS).
+    if !p.config.justify && delta >= Abs::zero() {
+        return (delta / (p.config.font_size * RAGGED_ROOM_EMS)).min(MAX_STRETCH_RATIO);
     }
 
     // Determine how much stretch or shrink is natural.
@@ -634,9 +654,10 @@ fn raw_ratio(
     // The min value must be < MIN_RATIO, but how much smaller doesn't matter
     // since overfull lines have hard-coded huge costs anyway.
     //
-    // The max value is clamped to 10 since it doesn't really matter whether a
-    // line is stretched 10x or 20x.
-    ratio.clamp(MIN_RATIO - 1.0, 10.0)
+    // BibleCompose: clamped at 100, not 10 — a line stretched 20x is worse
+    // than one stretched 10x, and the cost now says so (see the constants).
+    // A lone word comes here too: no space to stretch, so its room is one gap.
+    ratio.clamp(MIN_RATIO - 1.0, MAX_STRETCH_RATIO)
 }
 
 /// Compute the cost of a line given raw metrics.
@@ -655,11 +676,13 @@ fn raw_cost(
     // Determine the stretch/shrink cost of the line.
     let badness = if ratio < metrics.min_ratio(approx) {
         // Overfull line always has maximum cost.
-        1_000_000.0
+        // BibleCompose: far above any loose line, now that those are not capped.
+        OVERFULL_BADNESS
     } else if breakpoint != Breakpoint::Mandatory || justify || ratio < 0.0 {
         // If the line shall be justified or needs shrinking, it has normal
         // badness with cost 100|ratio|^3. We limit the ratio to 10 as to not
         // get to close to our maximum cost.
+        // BibleCompose: uncapped up to MAX_STRETCH_RATIO (see above).
         100.0 * Scalar::new(ratio.abs()).powi(3).get()
     } else {
         // If the line shouldn't be justified and doesn't need shrink, we don't
@@ -783,6 +806,17 @@ fn breakpoints(p: &Preparation, mut f: impl FnMut(usize, Breakpoint)) {
                 _ => Breakpoint::Normal,
             }
         };
+
+        // BibleCompose: no ordinary break after spacing alone. A first-line
+        // or hanging indent is collected as a space at the start of the text,
+        // and a break after it left an empty first line holding only the
+        // indent — which optimized breaking chose for ragged poetry, setting
+        // the verse flush at the margin a line further down. A mandatory
+        // break stays, the end of the text above all: text that is only
+        // spacing still has to end somewhere.
+        if breakpoint == Breakpoint::Normal && text[..point].bytes().all(|b| b == b' ') {
+            continue;
+        }
 
         // Hyphenate between the last and current breakpoint.
         if hyphenate && last < point {

@@ -172,7 +172,11 @@
       </div>
 
       {#if tab.id === "books"}
-        <BooksInspector />
+        <!-- A book open in the editor takes the inspector's room as well:
+             the selection is about the list the editor has replaced. -->
+        {#if !bookEditor.path}
+          <BooksInspector />
+        {/if}
       {:else if tab.id === "template"}
         <TemplateInspector />
       {:else if tab.trim}

@@ -975,7 +975,9 @@ fn numbers_can_sit_in_the_margin() {
     }
 }
 
-/// A long quotation beginning mid-line, with a quotation inside it.
+/// A long quotation beginning mid-line, with a quotation inside it, and more
+/// than a line of text after it closes — so that, however the lines happen to
+/// break, at least one begins after the quotation is over.
 const QUOTED: &str = concat!(
     "\\id GEN\n\\h Genesis\n\\c 1\n\\p\n",
     "\\v 1 And God said, \u{201c}Let there be light in the expanse of the ",
@@ -984,27 +986,49 @@ const QUOTED: &str = concat!(
     "expanse of the heavens to shine upon the earth; and the servant answered, ",
     "\u{2018}Lord, the seed you sowed in the field has grown, and the birds of ",
     "the air have come to rest in its branches, and the whole field is green ",
-    "with it,\u{2019} and the master was glad.\u{201d} And there was light.\n",
+    "with it,\u{2019} and the master was glad.\u{201d} And there was light, and ",
+    "God saw the light, that it was good, and God divided the light from the ",
+    "darkness, and called the light day and the darkness night.\n",
 );
 
-/// The lines of page 1 that carry body text, top down, as (left edge, text).
-fn body_rows(b: &Built) -> Vec<(f64, String)> {
+/// Where a line's body text starts.
+fn body_left(l: &Line) -> f64 {
+    l.marks
+        .iter()
+        .filter(|m| (m.size - BODY).abs() < 0.01)
+        .map(|m| m.x)
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The lines of page 1 that carry body text, in reading order: down the first
+/// column, then down the next. By height alone the columns of a two-column
+/// page interleave, and the line after a column's last is the next column's
+/// first, not its neighbour across the gutter.
+fn body_lines(b: &Built) -> Vec<&Line> {
+    let column_of = |l: &Line| {
+        let x = body_left(l);
+        (0..b.columns)
+            .find(|&i| x < b.column(i).1 + b.gap / 2.0)
+            .unwrap_or(b.columns.saturating_sub(1))
+    };
     let mut rows: Vec<&Line> = b
         .lines
         .iter()
         .filter(|l| l.page == 1 && l.sizes().iter().any(|s| (s - BODY).abs() < 0.01))
         .collect();
-    rows.sort_by(|a, c| c.y.partial_cmp(&a.y).unwrap());
-    rows.iter()
-        .map(|l| {
-            let left = l
-                .marks
-                .iter()
-                .filter(|m| (m.size - BODY).abs() < 0.01)
-                .map(|m| m.x)
-                .fold(f64::INFINITY, f64::min);
-            (left, l.text())
-        })
+    rows.sort_by(|a, c| {
+        column_of(a)
+            .cmp(&column_of(c))
+            .then(c.y.partial_cmp(&a.y).unwrap())
+    });
+    rows
+}
+
+/// The same lines as (left edge, text).
+fn body_rows(b: &Built) -> Vec<(f64, String)> {
+    body_lines(b)
+        .into_iter()
+        .map(|l| (body_left(l), l.text()))
         .collect()
 }
 
@@ -1031,9 +1055,13 @@ fn a_quotation_that_wraps_hangs_from_its_mark() {
             rows.len() >= 5,
             "{columns} columns: the quotation runs to several lines"
         );
-        // Every line but the first, whose text follows the chapter figure.
+        // Every line but the first, whose text follows the chapter figure,
+        // starts at the margin of its column.
+        let margins: Vec<f64> = (0..plain.columns).map(|i| plain.column(i).0).collect();
         assert!(
-            rows.iter().skip(1).all(|(left, _)| (left - l).abs() < 1.0),
+            rows.iter()
+                .skip(1)
+                .all(|(left, _)| margins.iter().any(|m| (left - m).abs() < 1.0)),
             "{columns} columns: off, every line starts at the margin: {rows:?}"
         );
 
@@ -1047,13 +1075,7 @@ fn a_quotation_that_wraps_hangs_from_its_mark() {
         let rows = body_rows(&hung);
         // The mark's own x, on the line it opens on.
         let mark = |b: &Built, ch: char| -> (usize, f64) {
-            let mut sorted: Vec<&Line> = b
-                .lines
-                .iter()
-                .filter(|l| l.page == 1 && l.sizes().iter().any(|s| (s - BODY).abs() < 0.01))
-                .collect();
-            sorted.sort_by(|a, c| c.y.partial_cmp(&a.y).unwrap());
-            for (i, line) in sorted.iter().enumerate() {
+            for (i, line) in body_lines(b).iter().enumerate() {
                 if let Some(m) = line.marks.iter().find(|m| m.text.starts_with(ch)) {
                     return (i, m.x);
                 }
@@ -1093,12 +1115,29 @@ fn a_quotation_that_wraps_hangs_from_its_mark() {
             "{columns} columns: the inner quotation stands further in, at its own mark {inner_x} (row {inner_row}, outer row {open_row} at {open_x}): {} — rows {rows:?}",
             inner_lines[0].0
         );
-        // And the last line, after both close, is back at the margin.
-        let last = rows.last().unwrap();
+        // And once both have closed the text is back at the margin. Not "the
+        // last line": the line the closing mark is on began inside the
+        // quotation and hangs with it, and where that line falls is the line
+        // breaker's business. The lines that begin after it are the test.
+        let close_row = rows
+            .iter()
+            .position(|(_, text)| text.contains('\u{201d}'))
+            .expect("the quotation closes on some line");
+        let after: Vec<&(f64, String)> = rows.iter().skip(close_row + 1).collect();
         assert!(
-            (last.0 - l).abs() < 1.0,
-            "{columns} columns: after the quotation closes the text returns to the margin: {last:?}"
+            !after.is_empty(),
+            "{columns} columns: text runs on past the line the quotation closes on: {rows:?}"
         );
+        // Each against the margin of the column it is in: on two columns the
+        // text after the quotation may well be in the second.
+        let margins: Vec<f64> = (0..hung.columns).map(|i| hung.column(i).0).collect();
+        let at_a_margin = |x: f64| margins.iter().any(|m| (x - m).abs() < 1.0);
+        for line in after {
+            assert!(
+                at_a_margin(line.0),
+                "{columns} columns: after the quotation closes the text returns to the margin: {line:?}"
+            );
+        }
 
         // After the mark: a little further in than the mark itself.
         let after = built_from(

@@ -36,6 +36,9 @@
   import { installHoverHelp } from "./lib/hover.svelte";
   import { shownStyle, ui } from "./lib/ui.svelte";
   import { phrases, t } from "./lib/i18n";
+  import EditorPane from "./components/EditorPane.svelte";
+  import { bookEditor, fromEditor } from "./lib/editor.svelte";
+  import { backend } from "./lib/services/backend";
 
   // The theme and zoom this person keeps, and the keys that change them.
   $effect(() => {
@@ -50,6 +53,23 @@
     return () => session.stop();
   });
 
+  // **Closing the window does not discard what is being edited** (ADR-010).
+  // The editor asks about unsaved work, and a "keep it" keeps the window.
+  $effect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void backend()
+      .onCloseRequested(() => bookEditor.close())
+      .then((unlisten) => {
+        if (gone) unlisten();
+        else stop = unlisten;
+      });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  });
+
   // `TABS` is a non-empty constant, but its type does not say so — and a
   // stored pane id from an older build could name a section that no longer
   // exists.
@@ -58,6 +78,8 @@
 
   /** Ctrl K opens the palette from anywhere, once there is something to search. */
   function onkeydown(event: KeyboardEvent): void {
+    // Inside the editor, Ctrl K is easy-usfm's own palette.
+    if (fromEditor(event)) return;
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
       if (!session.project) return;
       event.preventDefault();
@@ -119,8 +141,23 @@
       <Rail />
 
       <div class="centre">
+        <!--
+          The book being edited, in place of the book list (ADR-010). Hidden
+          rather than removed in the other sections, so going to look at the
+          page settings does not throw away what has been typed; keyed on the
+          book, so each one is a fresh mount of the editor.
+        -->
+        {#if bookEditor.path}
+          <div class="editing" class:hidden={tab.canvas !== "books"}>
+            {#key bookEditor.path}
+              <EditorPane />
+            {/key}
+          </div>
+        {/if}
         {#if tab.canvas === "books"}
-          <BooksScreen />
+          {#if !bookEditor.path}
+            <BooksScreen />
+          {/if}
         {:else if tab.canvas === "templates"}
           <TemplateScreen />
         {:else if tab.canvas === "build"}
@@ -183,6 +220,16 @@
     flex: 1;
     min-inline-size: 0;
     min-block-size: 0;
+  }
+  .editing {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+  .editing.hidden {
+    display: none;
   }
   .notice {
     flex: none;

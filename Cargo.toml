@@ -28,12 +28,12 @@ biblecompose-typst = { path = "crates/biblecompose-typst" }
 #
 # Pinned to a revision, not a branch: a branch would let the parser move
 # underneath a golden-file test and turn a red build into a mystery.
-usfm-core = { git = "https://github.com/samueldotj/easy-usfm.git", rev = "64681610d5df0ff9b0aa100ddcb34ff18954880d" }
+usfm-core = { git = "https://github.com/samueldotj/easy-usfm.git", rev = "fef0e987aa41c09cd99b3dd0aaceb9414645122f" }
 # The editor (ADR-007): easy-usfm's desktop shell, as a Tauri plugin, opened
 # as a window in this process on one of a project's books. The same revision
 # as the engine, always — one pin for the parser, the save ladder and (through
 # `scripts/stage-editor.mjs`, which checks it) the interface the window shows.
-tauri-plugin-easy-usfm = { git = "https://github.com/samueldotj/easy-usfm.git", rev = "64681610d5df0ff9b0aa100ddcb34ff18954880d" }
+tauri-plugin-easy-usfm = { git = "https://github.com/samueldotj/easy-usfm.git", rev = "fef0e987aa41c09cd99b3dd0aaceb9414645122f" }
 
 quick-xml = "0.37"
 serde = { version = "1", features = ["derive"] }

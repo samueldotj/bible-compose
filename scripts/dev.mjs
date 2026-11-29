@@ -34,7 +34,7 @@ if (args[0] === "dev") {
   // The editor a book opens in (ADR-007) is served from public/editor/, which
   // only `stage-editor.mjs` fills. Without it the window still opens; a book
   // does not, and the window says why.
-  if (!existsSync(join(repo, "public", "editor", "index.html"))) {
+  if (!existsSync(join(repo, "public", "editor", "easy-usfm.js"))) {
     console.warn(
       "dev: the USFM editor is not staged — opening a book will say so.\n" +
         "dev: run `node scripts/stage-editor.mjs ../easy-usfm` to stage it.",

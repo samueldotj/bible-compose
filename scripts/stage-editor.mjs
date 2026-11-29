@@ -4,12 +4,13 @@
  *     node scripts/stage-editor.mjs <easy-usfm checkout>
  *     node scripts/stage-editor.mjs --verify
  *
- * The editor is a window in this process (ADR-007): its native half is the
+ * The editor is part of the main window (ADR-010): its native half is the
  * `tauri-plugin-easy-usfm` crate this workspace depends on, and its interface
- * is the static build of easy-usfm's frontend, copied into `public/editor/`.
- * Vite serves that folder as it is in development and copies it into `dist/`
- * for a release, where Tauri compiles it into the executable with everything
- * else. `editor::open` opens `editor/index.html`.
+ * is easy-usfm's embeddable build — a module, `easy-usfm.js`, with its worker
+ * and WebAssembly beside it — copied into `public/editor/`. Vite serves that
+ * folder as it is in development and copies it into `dist/` for a release,
+ * where Tauri compiles it into the executable with everything else.
+ * `EditorPane.svelte` imports `/editor/easy-usfm.js` and mounts it.
  *
  * # The two halves come from one revision
  *
@@ -20,12 +21,13 @@
  * stage from any other commit is refused. A workspace patched onto a local
  * checkout (a `[patch]` to a path) has no revision to compare and is told so.
  *
- * # `npm run build`, not `tauri build`
+ * # `npm run build:embed`, not `tauri build`
  *
- * Only the interface is wanted. The editor's own Tauri application — its
+ * Only the interface is wanted, and as a module another page mounts rather
+ * than a page of its own. The editor's own Tauri application — its
  * executable, its installers — is easy-usfm's and nothing here carries it.
- * `npm run build` compiles the engine to WebAssembly (`wasm-pack`, so the
- * `wasm32-unknown-unknown` target has to be installed) and builds the page.
+ * `npm run build:embed` compiles the engine to WebAssembly (`wasm-pack`, so the
+ * `wasm32-unknown-unknown` target has to be installed) and builds the module.
  */
 
 import { execFileSync } from "node:child_process";
@@ -39,6 +41,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Where the interface is staged, and so where `editor::EDITOR_PAGE` points. */
 const STAGE = join(ROOT, join("public", "editor"));
+
+/** The module `EditorPane` imports, and so what a stage must hold. */
+const MODULE = "easy-usfm.js";
 
 /** The crate whose revision the interface must match. */
 const PLUGIN = "tauri-plugin-easy-usfm";
@@ -86,6 +91,13 @@ function build(checkout) {
   if (!existsSync(join(checkout, "package.json"))) {
     die(`${checkout} does not look like an easy-usfm checkout: no package.json`);
   }
+  if (!existsSync(join(checkout, "src", "embed.ts"))) {
+    die(
+      `stage-editor: ${checkout} has no src/embed.ts.\n` +
+        "  It predates the editor running inside BibleCompose's window; check out\n" +
+        "  the revision Cargo.lock names instead.",
+    );
+  }
   if (!existsSync(join(checkout, "crates", PLUGIN))) {
     die(
       `stage-editor: ${checkout} has no crates/${PLUGIN}.\n` +
@@ -114,7 +126,7 @@ function build(checkout) {
   // else's repository on their behalf is a script that surprises them.
   console.log(`stage-editor: building the editor's interface in ${checkout}`);
   try {
-    execFileSync("npm", ["run", "build"], { cwd: checkout, stdio: "inherit", shell: WINDOWS });
+    execFileSync("npm", ["run", "build:embed"], { cwd: checkout, stdio: "inherit", shell: WINDOWS });
   } catch {
     die("stage-editor: the editor's interface did not build");
   }
@@ -122,9 +134,9 @@ function build(checkout) {
 
 function stage(checkout) {
   build(checkout);
-  const dist = join(checkout, "dist");
-  if (!existsSync(join(dist, "index.html"))) {
-    die(`stage-editor: ${dist} has no index.html after a build`);
+  const dist = join(checkout, "dist-embed");
+  if (!existsSync(join(dist, MODULE))) {
+    die(`stage-editor: ${dist} has no ${MODULE} after a build`);
   }
   rmSync(STAGE, { recursive: true, force: true });
   mkdirSync(STAGE, { recursive: true });
@@ -138,13 +150,16 @@ function stage(checkout) {
  * script the page loads, and the engine the worker runs.
  */
 function verify() {
-  if (!existsSync(join(STAGE, "index.html"))) {
+  if (!existsSync(join(STAGE, MODULE))) {
     die(`stage-editor: no editor staged at ${STAGE} — run with an easy-usfm checkout`);
   }
   const files = [...walk(STAGE)];
-  const page = readFileSync(join(STAGE, "index.html"), "utf8");
-  if (!/assets\/index-[^"']+\.js/.test(page)) {
-    die(`stage-editor: ${STAGE}/index.html loads no built script — is this a production build?`);
+  const module = readFileSync(join(STAGE, MODULE), "utf8");
+  if (!module.includes("mountEditor")) {
+    die(`stage-editor: ${STAGE}/${MODULE} exports no mountEditor — is this the embeddable build?`);
+  }
+  if (!files.some((f) => /engine\.worker-[^/\\]+\.js$/.test(f))) {
+    die(`stage-editor: ${STAGE} carries no engine worker — the editor would never parse`);
   }
   if (!files.some((f) => f.endsWith(".wasm"))) {
     die(`stage-editor: ${STAGE} carries no WebAssembly — the editor would have no engine`);

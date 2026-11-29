@@ -4,6 +4,15 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
 
 ## Unreleased
 
+* **A book opens inside the main window.** Double-clicking a book, or its
+  pencil, opens it in easy-usfm in the centre of the window, in place of the
+  book list, with the inspector still beside it. There is no second window. A
+  bar names the book and says when there is unsaved work; Close goes back to
+  the list. The editor stays open while you look at other sections, so nothing
+  typed is lost by going to check the page settings. Opening another book,
+  closing the project or closing the window asks first if there is unsaved
+  work ([ADR-010](docs/adr/010-editor-in-the-main-window.md)).
+
 * **Typst replaces SILE as the typesetter** ([ADR-009](docs/adr/009-typst-replaces-sile.md)).
   The same XML reaches a template compiled into the application, so there is
   no runtime to unpack and nothing to install: the executable and its fonts

@@ -5904,7 +5904,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-easy-usfm"
 version = "0.2.0"
-source = "git+https://github.com/samueldotj/easy-usfm.git?rev=64681610d5df0ff9b0aa100ddcb34ff18954880d#64681610d5df0ff9b0aa100ddcb34ff18954880d"
+source = "git+https://github.com/samueldotj/easy-usfm.git?rev=fef0e987aa41c09cd99b3dd0aaceb9414645122f#fef0e987aa41c09cd99b3dd0aaceb9414645122f"
 dependencies = [
  "blake3",
  "libc",
@@ -7127,7 +7127,7 @@ dependencies = [
 [[package]]
 name = "usfm-core"
 version = "0.2.0"
-source = "git+https://github.com/samueldotj/easy-usfm.git?rev=64681610d5df0ff9b0aa100ddcb34ff18954880d#64681610d5df0ff9b0aa100ddcb34ff18954880d"
+source = "git+https://github.com/samueldotj/easy-usfm.git?rev=fef0e987aa41c09cd99b3dd0aaceb9414645122f#fef0e987aa41c09cd99b3dd0aaceb9414645122f"
 dependencies = [
  "blake3",
  "serde",

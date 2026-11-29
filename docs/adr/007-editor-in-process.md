@@ -1,6 +1,6 @@
 # ADR-007 — The editor is a window in this process, not a program it starts
 
-**Status:** **Accepted**
+**Status:** **Accepted**, and its editor *window* superseded by [ADR-010](010-editor-in-the-main-window.md): a book now opens in the main window. The plugin, the single revision pin and the book-only rule below all stand.
 **Supersedes:** the bundled `easy-usfm-tauri` executable (`embedded-editor`, `BIBLECOMPOSE_EDITOR`, `BIBLECOMPOSE_EDITOR_BUNDLE`) that 0.3.0 to 0.4.3 shipped
 **Relates to:** [ADR-001](001-usfm-core.md), [ADR-003](003-gui.md) (its "door to embedding easy-usfm's editor"), [ADR-006](006-single-binary.md), ARCHITECTURE §7.6
 

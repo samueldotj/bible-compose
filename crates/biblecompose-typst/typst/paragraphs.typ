@@ -29,7 +29,9 @@
 #let column-edges(x, page) = {
   let left = if calc.odd(page) { len(opt("margininner", "0.75in")) } else { len(opt("marginouter", "0.6in")) }
   let gut = len(opt("gutter", "14pt"))
-  let k = calc.min(COLS - 1, calc.max(0, int(calc.floor(((x - left) / (COL-W + gut))))))
+  // The boundary is the middle of the gutter: a mark at the very start of a
+  // column can report a point a little left of its edge.
+  let k = calc.min(COLS - 1, calc.max(0, int(calc.floor(((x - left + gut / 2) / (COL-W + gut))))))
   let l = left + k * (COL-W + gut)
   (l, l + COL-W)
 }
@@ -119,6 +121,7 @@
   let sticky = false
   let verses = 0
   let tight = false
+  let bind = false        // a verse number waiting for its word
   for p in pieces(children) {
     if VERSE-LINES and type(p) == dictionary and p.at("v", default: false) {
       if verses > 0 {
@@ -132,10 +135,16 @@
       if cur == none { continue }
       // A verse number keeps its word: a space that does not break, and
       // no no-break-space character in the text either.
-      if sticky { cur = (c: if tight { cur.c } else { cur.c + h(0.32em) }, t: cur.t + " "); sticky = false; tight = false }
+      if sticky { cur = (c: if tight { cur.c } else { cur.c + h(0.32em) }, t: cur.t + " "); bind = true; sticky = false; tight = false }
       else { atoms.push(cur); cur = none }
     } else {
-      if cur == none { cur = (c: p.c, t: p.t) } else { cur = (c: cur.c + p.c, t: cur.t + p.t) }
+      // A verse number and the start of its word in one box: Typst may
+      // break after an inline box, which left the number at the end of the
+      // line before its verse.
+      if cur == none { cur = (c: p.c, t: p.t) }
+      else if bind or sticky { cur = (c: box(cur.c + p.c), t: cur.t + p.t) }
+      else { cur = (c: cur.c + p.c, t: cur.t + p.t) }
+      bind = false
       sticky = p.s
       tight = p.at("tight", default: false)
     }
@@ -201,8 +210,16 @@
   let indent = if kind == "poetry" and flag("poetryindent") { len(s.at("indent", default: "0pt")) } else if kind == "item" { len(s.at("indent", default: "0pt")) } else { 0pt }
   // Poetry, as the class sets it: the paragraph's indent and then the
   // style's, on the first line only; a line that wraps starts at the margin.
-  let (fi, hang) = if kind == "poetry" { (LEAD + indent, 0pt) } else { (len(s.at("first_line_indent", default: "0pt")), 0pt) }
-  (kind: kind, s: s, atoms: atomize(c.children), fi: fi, hang: hang, inset: if kind == "item" { indent } else { 0pt }, el: c)
+  // A paragraph's first line is indented by its style, or else by one line
+  // of leading — SILE's `document.parindent` default, which the class kept.
+  // A list item has none; its whole body stands in instead.
+  let (fi, hang) = if kind == "poetry" { (LEAD + indent, 0pt) }
+    else if kind == "item" { (0pt, 0pt) }
+    else { (len(s.at("first_line_indent", default: ""), d: LEAD), 0pt) }
+  // Beside a dropped figure only a style's own indent applies: the figure's
+  // hang stands in for the default one, as it did in the class.
+  let side-fi = if kind == "poetry" { fi } else if kind == "item" { 0pt } else { len(s.at("first_line_indent", default: "0pt")) }
+  (kind: kind, s: s, atoms: atomize(c.children), fi: fi, side-fi: side-fi, hang: hang, inset: if kind == "item" { indent } else { 0pt }, el: c)
 }
 
 // ---- quotations: a new line, and the hang --------------------------------

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# A vendored dependency, patched below: built, but not linted or tested as ours.
+exclude = ["vendor/typst-layout"]
 
 [workspace.package]
 edition = "2021"
@@ -81,3 +83,10 @@ strip = true
 # the workspace's own crates still build with debug info and checks.
 [profile.dev.package."*"]
 opt-level = 2
+
+# Typst's line breaker, with one change (vendor/typst-layout/BIBLECOMPOSE.md):
+# in justified text a line holding a lone word costs more than a loosely
+# spaced one, as it did in SILE. Without it, narrow columns of long Tamil
+# words came out with a word alone on every few lines.
+[patch.crates-io]
+typst-layout = { path = "vendor/typst-layout" }

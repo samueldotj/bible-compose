@@ -189,7 +189,7 @@
   while i < items.len() {
     let it = items.at(i)
     if used >= lines { after.push(set-item(it)); i += 1; continue }
-    let fi = if i == 0 { 0pt } else { it.fi }
+    let fi = if i == 0 { 0pt } else { it.at("side-fi", default: it.fi) }
     let n = nlines(par-body(it.s, it.atoms, fi: fi, hang: it.hang), w - it.inset)
     if used + n <= lines {
       beside.push(pad(left: it.inset, par-body(it.s, it.atoms, fi: fi, hang: it.hang)))

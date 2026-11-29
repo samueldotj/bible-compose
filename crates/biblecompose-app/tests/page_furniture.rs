@@ -1294,3 +1294,63 @@ fn a_modern_opening_sets_the_lead_in_the_ranges_and_the_title() {
         .expect("the title's rule");
     assert!(under.x1.min(under.x2) < b.left + 1.0, "{under:?}");
 }
+
+/// **No word alone on a justified line** while a looser line would do:
+/// Matthew 1:16–17 in Tamil, in the two narrow columns of a 6×9in page, where
+/// Typst as released set `பதினாலு` and two others on lines of their own,
+/// flush left, rather than space a two-word line wide. SILE spaced it, and
+/// so does the patched line breaker (`vendor/typst-layout`).
+#[test]
+fn a_justified_line_does_not_leave_a_word_alone() {
+    if !have_backend() {
+        return;
+    }
+    const V16: &str = "யாக்கோபு மரியாளுடைய புருஷனாகிய யோசேப்பைப் பெற்றான்; \
+        மரியாளிடத்தில் கிறிஸ்து எனப்படுகிற இயேசு பிறந்தார்.";
+    const V17: &str = "இவ்விதமாக உண்டான தலைமுறைகளெல்லாம் ஆபிரகாம்முதல் \
+        தாவீதுவரைக்கும் பதினாலு தலைமுறைகளும்; தாவீதுமுதல் பாபிலோனுக்குச் \
+        சிறைப்பட்டுப்போன காலம்வரைக்கும் பதினாலு தலைமுறைகளும்; \
+        பாபிலோனுக்குச் சிறைப்பட்டுப்போன காலம்முதல் கிறிஸ்துவரைக்கும் \
+        பதினான்கு தலைமுறைகளாகும்.";
+    let usfm = format!("\\id MAT\n\\h மத்தேயு\n\\c 1\n\\p\n\\v 16 {V16}\n\\v 17 {V17}\n");
+    let b = built(
+        &usfm,
+        "[project]\nlanguage = \"ta\"\n[page]\nsize = \"6x9in\"\ncolumns = 2\n\
+         column_gap = \"18pt\"\n[typography]\nfont_size = \"9.2pt\"\n\
+         leading = \"12.2pt\"\njustify = true\nfont_family = \"Mukta Malar\"\n",
+        "",
+    );
+    // The body's own runs, line by line — not the verse numbers, not the
+    // head — as how far across the column they reach. The text is not
+    // compared: Tamil's reordered vowel signs come back from the PDF in
+    // glyph order, not as the source spells them.
+    let column = (b.right - b.left - 18.0) / 2.0;
+    let spans: Vec<f64> = b
+        .lines
+        .iter()
+        .filter(|l| l.page == 1)
+        .filter_map(|l| {
+            let xs: Vec<f64> = l
+                .marks
+                .iter()
+                .filter(|m| (m.size - 9.2).abs() < 0.05)
+                .map(|m| m.x)
+                .collect();
+            let first = xs.iter().copied().fold(f64::INFINITY, f64::min);
+            let last = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            (!xs.is_empty()).then_some(last - first)
+        })
+        .collect();
+    assert!(spans.len() > 5, "the paragraph is on page 1: {spans:?}");
+    // Every line but the paragraph's last is justified, so its last word
+    // starts well across the column; `பதினாலு` alone started at the margin
+    // and ended a third of the way over.
+    let alone = spans[..spans.len() - 1]
+        .iter()
+        .filter(|&&w| w < column / 3.0)
+        .count();
+    assert_eq!(
+        alone, 0,
+        "lines with a word alone, of a {column:.0}pt column: {spans:?}"
+    );
+}

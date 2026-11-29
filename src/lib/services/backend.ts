@@ -417,15 +417,23 @@ export interface Backend {
    */
   previewPage(generation: number, page: number, width: number): string;
   /**
-   * Open one book's USFM in easy-usfm (the editor this application carries).
+   * Give easy-usfm one book to edit, in this window (ADR-010).
    *
    * The two share the engine that reads USFM, so a diagnostic means the same
    * thing in both — this is the short way between seeing a warning against a
    * book and being in the file that caused it. The shell refuses a path that
    * is not inside the open project, so this takes a book's own path and
-   * nothing else.
+   * nothing else. The editor's interface is then mounted (`EditorPane`) and
+   * opens it.
    */
   openInEditor(path: string): Promise<void>;
+  /** The editor has closed: the window edits no book until the next one. */
+  closeEditor(): Promise<void>;
+  /**
+   * Asked before the window closes, so unsaved work in the editor can be
+   * kept. The handler answers whether the window may close.
+   */
+  onCloseRequested(handler: () => Promise<boolean>): Promise<Unsubscribe>;
   /**
    * Open a web address in the machine's browser.
    *
@@ -560,6 +568,13 @@ export const tauriBackend: Backend = {
   previewPage: (generation, page, width) =>
     convertFileSrc(`${generation}_${page}_${Math.round(width)}`, "bcpdf"),
   openInEditor: (path) => invoke("open_in_editor", { path }),
+  closeEditor: () => invoke("close_editor"),
+  onCloseRequested: async (handler) => {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    return getCurrentWindow().onCloseRequested(async (event) => {
+      if (!(await handler())) event.preventDefault();
+    });
+  },
   openUrl: (url) => invoke("open_url", { url }),
   presets: () => invoke("presets"),
   headFields: () => invoke("head_fields"),

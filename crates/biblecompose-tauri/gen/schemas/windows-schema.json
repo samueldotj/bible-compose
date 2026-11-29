@@ -381,6 +381,12 @@
           "markdownDescription": "Enables the check_project_folder command without any pre-configured scope."
         },
         {
+          "description": "Enables the close_editor command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-editor",
+          "markdownDescription": "Enables the close_editor command without any pre-configured scope."
+        },
+        {
           "description": "Enables the close_preview command without any pre-configured scope.",
           "type": "string",
           "const": "allow-close-preview",
@@ -583,6 +589,12 @@
           "type": "string",
           "const": "deny-check-project-folder",
           "markdownDescription": "Denies the check_project_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the close_editor command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-editor",
+          "markdownDescription": "Denies the close_editor command without any pre-configured scope."
         },
         {
           "description": "Denies the close_preview command without any pre-configured scope.",

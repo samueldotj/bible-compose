@@ -12,6 +12,8 @@
  * scales the whole page the way a browser's own zoom does.
  */
 
+import { fromEditor } from "./editor.svelte";
+
 export type Theme = "system" | "light" | "dark";
 
 const THEME_KEY = "biblecompose.theme";
@@ -94,6 +96,8 @@ export function resetZoom(): void {
 export function installViewShortcuts(): () => void {
   const onkeydown = (event: KeyboardEvent) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    // Inside the editor these are the editor's own zoom (ADR-010).
+    if (fromEditor(event)) return;
     switch (event.key) {
       case "+":
       case "=":
@@ -116,7 +120,7 @@ export function installViewShortcuts(): () => void {
     }
   };
   const onwheel = (event: WheelEvent) => {
-    if (!event.ctrlKey) return;
+    if (!event.ctrlKey || fromEditor(event)) return;
     event.preventDefault();
     if (event.deltaY < 0) zoomIn();
     else if (event.deltaY > 0) zoomOut();

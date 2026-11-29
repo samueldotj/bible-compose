@@ -198,17 +198,18 @@ node scripts/stage-editor.mjs ../easy-usfm
 npx tauri build
 ```
 
-**The editor is staged, not built in by a feature** ([ADR-007](adr/007-editor-in-process.md)).
-easy-usfm runs as a window of this application: its native half is the
+**The editor is staged, not built in by a feature** ([ADR-010](adr/010-editor-in-the-main-window.md)).
+easy-usfm is part of the main window: its native half is the
 `tauri-plugin-easy-usfm` crate, at the revision `Cargo.toml` pins beside
-`usfm-core`, and its interface is easy-usfm's static frontend build, which
-`stage-editor.mjs` copies into `public/editor/`. The script checks out nothing
+`usfm-core`, and its interface is easy-usfm's embeddable build (`easy-usfm.js`
+and the worker and WebAssembly beside it), which `stage-editor.mjs` builds with
+`npm run build:embed` and copies into `public/editor/`. The script checks out nothing
 itself and refuses a checkout whose HEAD is not the revision `Cargo.lock`
 resolved the plugin to, because the page and the plugin must agree on every
 command. Without a stage, double-clicking a book reports that this build does
 not carry the editor.
 
-The checkout needs `npm ci` first, and `npm run build` there needs `wasm-pack`
+The checkout needs `npm ci` first, and `npm run build:embed` there needs `wasm-pack`
 and the `wasm32-unknown-unknown` target, since the editor compiles its engine
 to WebAssembly.
 

@@ -6,36 +6,41 @@
 //! publisher who sees a warning against Genesis in the book list had to find
 //! the file themselves and open it in whatever was to hand.
 //!
-//! # A window, not a program
+//! # In the main window
 //!
-//! The editor is a window in this process
-//! ([ADR-007](../../../docs/adr/007-editor-in-process.md)). easy-usfm's
-//! desktop shell is a Tauri plugin, `tauri-plugin-easy-usfm`, registered by
-//! this application; its interface is staged into `editor/` beside this
-//! application's own (`scripts/stage-editor.mjs`). Opening a book opens an
-//! `editor-…` window on it, or brings forward the one already open on it.
+//! The editor is part of this application's own window
+//! ([ADR-010](../../../docs/adr/010-editor-in-the-main-window.md)): a book
+//! opens in the centre pane, where the book list was. Two halves, both from
+//! easy-usfm at the revision `Cargo.toml` pins:
 //!
-//! What that replaced is worth a line, because each piece was a defect waiting
-//! somewhere: a 9 MB executable embedded in this one, unpacked into the cache
-//! on first use, started as a second process, and shut down at exit by asking
-//! the operating system to close its windows. Now there is one binary, nothing
-//! to unpack, and closing the editors is closing windows.
+//! - **The native half** is `tauri-plugin-easy-usfm`, registered here. Opening a
+//!   book *attaches* it to the main window ([`open`]), which is what every
+//!   command the editor sends from that window then acts on.
+//! - **The interface** is easy-usfm's embeddable build, staged into `editor/`
+//!   by `scripts/stage-editor.mjs` and mounted by `EditorPane.svelte` in a
+//!   shadow root, so neither style sheet can touch the other.
+//!
+//! Before this the editor was a window of its own (ADR-007), and before that a
+//! separate program carried inside this one. Neither is left.
 //!
 //! # What the editor may do
 //!
-//! The plugin is registered book-only: a window opened on Genesis opens
+//! The plugin is registered book-only: attached to Genesis, the editor opens
 //! Genesis, offers no New, Open or Open Recent, and the shell refuses any other
 //! path whatever the page asks for. Its recovery snapshots are kept in
-//! `editor-recovery/`, apart from those of easy-usfm's own window. And it is
-//! granted none of this application's commands (`capabilities/editor.json`).
+//! `editor-recovery/`, apart from those of easy-usfm's own window. It never
+//! checks for updates of its own (ADR-008).
 
 use biblecompose_diagnostics::{code, Diagnostic};
 use camino::Utf8Path;
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl};
+use tauri::{AppHandle, Runtime};
 
-/// Where the editor's interface is served from, inside this application's
-/// own assets.
-pub const EDITOR_PAGE: &str = "editor/index.html";
+/// The module the editor's interface is mounted from, inside this
+/// application's own assets. `EditorPane.svelte` imports it.
+pub const EDITOR_MODULE: &str = "editor/easy-usfm.js";
+
+/// The window the editor is part of.
+pub const WINDOW: &str = "main";
 
 /// Where, in the application data directory, the editor keeps what it needs
 /// to give back unsaved work after a crash. Its own folder, so it is never
@@ -50,13 +55,16 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
-/// Open the editor on one file, or bring forward the window already on it.
+/// Give the editor this book to open, in the main window.
+///
+/// The interface asks the plugin which book it is on once it is mounted, so
+/// this is the whole of opening one: after it, the editor's commands from the
+/// main window act on this file and no other.
 pub fn open<R: Runtime>(app: &AppHandle<R>, file: &Utf8Path) -> Result<(), Diagnostic> {
     exists(file)?;
 
-    // Without a stage the window would open onto a page that is not there —
-    // Vite's 404 in development, a blank one in a build — which says nothing
-    // about why.
+    // Without a stage the pane would import a module that is not there, and
+    // say only that a script failed to load.
     if !staged(app) {
         return Err(Diagnostic::error(
             code::NOT_FOUND,
@@ -65,18 +73,13 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, file: &Utf8Path) -> Result<(), Diagn
         .help("stage it first: node scripts/stage-editor.mjs <easy-usfm checkout>"));
     }
 
-    tauri_plugin_easy_usfm::open_editor(
-        app,
-        file.as_std_path(),
-        WebviewUrl::App(EDITOR_PAGE.into()),
-    )
-    .map(|_| ())
-    .map_err(|e| {
-        Diagnostic::error(
-            code::COULD_NOT_CREATE,
-            format!("the USFM editor could not be opened: {e}"),
-        )
-    })
+    tauri_plugin_easy_usfm::attach(app, WINDOW, file.as_std_path());
+    Ok(())
+}
+
+/// The editor has closed: the main window edits nothing until the next book.
+pub fn close<R: Runtime>(app: &AppHandle<R>) {
+    tauri_plugin_easy_usfm::detach(app, WINDOW);
 }
 
 /// Whether the editor's page is there to open.
@@ -88,10 +91,12 @@ fn staged<R: Runtime>(app: &AppHandle<R>) -> bool {
     if tauri::is_dev() {
         Utf8Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../public")
-            .join(EDITOR_PAGE)
+            .join(EDITOR_MODULE)
             .is_file()
     } else {
-        app.asset_resolver().get(EDITOR_PAGE.to_string()).is_some()
+        app.asset_resolver()
+            .get(EDITOR_MODULE.to_string())
+            .is_some()
     }
 }
 
@@ -144,35 +149,28 @@ fn exists(file: &Utf8Path) -> Result<(), Diagnostic> {
     )
 }
 
-/// Ask every editor window to close, and let each answer.
-///
-/// **Asked, not destroyed, and the difference is somebody's work.** `close`
-/// raises the window's close request, which is where easy-usfm guards unsaved
-/// changes: an editor with none simply goes, and one with some puts its
-/// question up and stays until it is answered. Nothing is forced afterwards,
-/// because "it would not close" is a decision the person made — and since an
-/// open window keeps the application running, their work is still there.
-pub fn close_all<R: Runtime>(app: &AppHandle<R>) {
-    for label in tauri_plugin_easy_usfm::editor_labels(app) {
-        if let Some(window) = app.get_webview_window(&label) {
-            let _ = window.close();
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The page the editor is opened on is the one the stage script writes.
+    /// The module the editor is mounted from is the one the stage script
+    /// writes and the pane imports.
     #[test]
-    fn the_editor_page_is_where_the_stage_puts_it() {
+    fn the_editor_module_is_where_the_stage_puts_it() {
         let script = include_str!("../../../scripts/stage-editor.mjs");
         assert!(
             script.contains(r#"join("public", "editor")"#),
             "stage-editor.mjs should stage into public/editor"
         );
-        assert_eq!(EDITOR_PAGE, "editor/index.html");
+        assert!(
+            script.contains("easy-usfm.js"),
+            "stage-editor.mjs should check for the module"
+        );
+        let pane = include_str!("../../../src/lib/editor.svelte.ts");
+        assert!(
+            pane.contains(&format!("/{EDITOR_MODULE}")),
+            "lib/editor.svelte.ts should import /{EDITOR_MODULE}"
+        );
     }
 
     /// Its recovery is its own, never easy-usfm's `recovery/`.
@@ -218,11 +216,6 @@ mod tests {
             let grant = format!("\"allow-{}\"", command.replace('_', "-"));
             assert!(main.contains(&grant), "main is not granted {command}");
         }
-        let editor = include_str!("../capabilities/editor.json");
-        assert!(
-            !editor.contains("\"allow-"),
-            "an editor window is granted none of this application's commands"
-        );
     }
 
     /// **The editor does no update check of its own here** (ADR-008).
@@ -243,10 +236,10 @@ mod tests {
              something in this workspace enabled it, and the editor would offer \
              BibleCompose's users a second update check"
         );
-        let editor = include_str!("../capabilities/editor.json");
+        let main = include_str!("../capabilities/default.json");
         assert!(
-            editor.contains("\"easy-usfm:deny-check-for-update\""),
-            "the editor window should be denied easy-usfm's update check"
+            main.contains("\"easy-usfm:deny-check-for-update\""),
+            "the window the editor is in should be denied easy-usfm's update check"
         );
     }
 

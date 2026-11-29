@@ -677,23 +677,18 @@ fn open_folder(path: String) -> Result<(), Vec<WireDiagnostic>> {
 /// safe today and is one refactor away from not being.
 /// Open one book's USFM in easy-usfm (GUI-009's neighbour).
 ///
-/// easy-usfm, in a window of this application's own on that file — see
-/// [`editor`] for how, and why it lives in the shell rather than in the crate
-/// that composes a page.
+/// The book is attached to this window, and the editor's interface — mounted
+/// in the centre pane by `EditorPane.svelte` — opens it. See [`editor`] for
+/// how, and why it lives in the shell rather than in the crate that composes a
+/// page.
 ///
 /// The path is checked against the open project rather than trusted. It comes
 /// from this application's own book list today, but a command reachable from
 /// the webview is a command that can be called with anything, and "start a
 /// program on this path" is not something to leave open to whatever a
 /// publication's text might one day contain.
-///
-/// **`async`, and it has to be.** A synchronous command runs on the main
-/// thread, and on Windows a webview built there waits for the main thread to
-/// create it: the editor's window appeared, its page stayed `about:blank`, and
-/// this command never answered. Off the main thread the window is built by
-/// the event loop that is free to build it.
 #[tauri::command]
-async fn open_in_editor(
+fn open_in_editor(
     app: tauri::AppHandle,
     path: String,
     session: tauri::State<'_, Arc<Session>>,
@@ -705,6 +700,17 @@ async fn open_in_editor(
         "only the books of the open project can be opened for editing",
     )?;
     editor::open(&app, &path).map_err(|e| vec![WireDiagnostic::from(&e)])
+}
+
+/// The editor has closed, so the window edits no book until the next one is
+/// opened.
+///
+/// Called by `EditorPane.svelte` once easy-usfm has said yes to closing —
+/// which is where unsaved work is asked about, and where the book's lock and
+/// file watch are let go.
+#[tauri::command]
+fn close_editor(app: tauri::AppHandle) {
+    editor::close(&app);
 }
 
 /// `path`, if it lies inside the project the window has open.
@@ -2269,7 +2275,7 @@ fn resize_between(app: &tauri::AppHandle, from: f64, to: f64) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        // The editor's own two (ADR-007): easy-usfm's shell, and the opener
+        // The editor's own two (ADR-010): easy-usfm's shell, and the opener
         // that hands a link in a document to the operating system.
         .plugin(tauri_plugin_opener::init())
         .plugin(editor::plugin())
@@ -2277,17 +2283,6 @@ pub fn run() {
         // the window its own commands, so the only way to an update is the two
         // commands below, which check what they are asked to fetch.
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // **An editor closes with the window that opened it.** Asked as the
-        // main window is asked to close, so each editor's unsaved-changes
-        // guard runs while there is still someone looking — and one kept open
-        // by its answer keeps the application running with it.
-        .on_window_event(|window, event| {
-            if window.label() == "main"
-                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
-            {
-                editor::close_all(window.app_handle());
-            }
-        })
         .register_asynchronous_uri_scheme_protocol(preview::SCHEME, serve_page)
         .setup(|app| {
             app.manage(Arc::new(Session::default()));
@@ -2329,6 +2324,7 @@ pub fn run() {
             open_preview,
             close_preview,
             open_in_editor,
+            close_editor,
             open_url,
             presets,
             head_fields,

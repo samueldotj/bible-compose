@@ -9,6 +9,7 @@
  * No Tauri here either — it goes through the service like everything else.
  */
 
+import { bookEditor } from "./editor.svelte";
 import {
   asDiagnostics,
   backend,
@@ -368,6 +369,8 @@ export class Session {
   }
 
   async open(root: string): Promise<void> {
+    // A book of the project being left is not one to keep editing.
+    if (!(await bookEditor.close())) return;
     this.opening = true;
     this.openingWhat = root;
     this.fault = null;
@@ -400,6 +403,9 @@ export class Session {
    * would have the next project inherit the last one's problems.
    */
   async close(): Promise<void> {
+    // Unsaved work in the editor is asked about first, and a "keep it" keeps
+    // the project open with it.
+    if (!(await bookEditor.close())) return;
     try {
       await backend().closeProject();
     } catch {
@@ -506,7 +512,9 @@ export class Session {
    */
   async editBook(path: string): Promise<void> {
     try {
-      await backend().openInEditor(path);
+      // In the centre pane of the Books section (ADR-010). A "no" to leaving
+      // the book already open keeps it open, and that is the whole answer.
+      if (await bookEditor.open(path)) this.pane = "books";
     } catch (e: unknown) {
       this.fault = asDiagnostics(e)
         .map((d) => d.message)

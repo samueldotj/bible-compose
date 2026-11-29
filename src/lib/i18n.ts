@@ -95,6 +95,12 @@ export interface Chrome {
   readonly railHint: string;
   readonly closeProject: string;
 
+  // The book open in the editor (ADR-010).
+  readonly editorRegion: string;
+  readonly closeEditor: string;
+  readonly editorUnsaved: string;
+  readonly editorFailed: string;
+
   // The proof spread and its toolbar.
   readonly spreadView: string;
   readonly pageView: string;
@@ -702,6 +708,10 @@ export const EN: Catalogue = {
     navOutput: "Output",
     railHint: "Click anything on the page to open its setting.",
     closeProject: "Close project",
+    editorRegion: "Editing",
+    closeEditor: "Close",
+    editorUnsaved: "Unsaved",
+    editorFailed: "The editor could not be opened.",
 
     spreadView: "Spread",
     pageView: "Page",

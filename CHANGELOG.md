@@ -12,6 +12,8 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
   typed is lost by going to check the page settings. Opening another book,
   closing the project or closing the window asks first if there is unsaved
   work ([ADR-010](docs/adr/010-editor-in-the-main-window.md)).
+  Saving the book updates the project at once, with no reload notice; a
+  change made outside the window still asks.
 
 * **Typst replaces SILE as the typesetter** ([ADR-009](docs/adr/009-typst-replaces-sile.md)).
   The same XML reaches a template compiled into the application, so there is

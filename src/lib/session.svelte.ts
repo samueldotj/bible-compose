@@ -356,7 +356,13 @@ export class Session {
       if (!this.project || this.building) return;
       void backend()
         .changedFiles()
-        .then((changes) => (this.changes = changes))
+        .then((changes) => {
+          // A save from the editor is this window's own work, not news from
+          // outside: the project is read again at once, and the reload notice
+          // never shows.
+          if (this.#onlyTheBookBeingEdited(changes)) void this.refresh();
+          else this.changes = changes;
+        })
         // A failed comparison is not worth a fault banner — the next tick
         // tries again, and the window is still showing a correct project.
         .catch(() => {});
@@ -369,8 +375,9 @@ export class Session {
   }
 
   async open(root: string): Promise<void> {
-    // A book of the project being left is not one to keep editing.
-    if (!(await bookEditor.close())) return;
+    // A book of the project being left is not one to keep editing. The same
+    // project opened again keeps its book: that is a reload, not a leaving.
+    if (root !== this.project?.root && !(await bookEditor.close())) return;
     this.opening = true;
     this.openingWhat = root;
     this.fault = null;
@@ -582,7 +589,53 @@ export class Session {
   }
 
   async reopen(): Promise<void> {
-    if (this.project) await this.open(this.project.root);
+    await this.refresh();
+  }
+
+  /**
+   * Read the open project again, in place.
+   *
+   * Not `open`: that puts up the loading screen, which takes the whole window
+   * down for a moment — the editor with it, and whatever is unsaved in it. A
+   * reload is the same project with newer text, so the window stays as it
+   * is: the book being edited, the book selected, the last build's result.
+   */
+  async refresh(): Promise<void> {
+    const root = this.project?.root;
+    if (!root || this.#refreshing) return;
+    this.#refreshing = true;
+    const selected = this.selectedBook;
+    try {
+      const project = await backend().openProject(root);
+      // Still the same project: one closed or switched while this was being
+      // read is not one to put back.
+      if (this.project?.root !== root) return;
+      this.project = project;
+      this.changes = null;
+      this.selectedBook = project.books.some((b) => b.code === selected)
+        ? selected
+        : (project.books[0]?.code ?? null);
+    } catch (e: unknown) {
+      this.fault = String(e);
+    } finally {
+      this.#refreshing = false;
+    }
+  }
+
+  #refreshing = false;
+
+  /**
+   * Whether what changed on disk is the book open in the editor and nothing
+   * else — which, while it is open, is the editor saving it.
+   *
+   * Anything else that changed — a settings file, a book added — is still
+   * offered as a reload, because that was not done in this window.
+   */
+  #onlyTheBookBeingEdited(changes: Changes): boolean {
+    const editing = bookEditor.path;
+    if (!editing || changes.added.length > 0 || changes.removed.length > 0) return false;
+    const name = editing.split(/[\\/]/).pop();
+    return changes.modified.length > 0 && changes.modified.every((m) => m === name);
   }
 
   /**

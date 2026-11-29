@@ -319,17 +319,12 @@ export const TABS: readonly Tab[] = [
   { id: "build", title: "Build", nav: "output", canvas: "build", settingGroups: [] },
 ];
 
-/**
- * The rail's sections, in order, each with its English title.
- *
- * Styles is headless: it is one entry, so a heading over it would only say
- * its name twice. It sits where a heading would, and unfolds its own list.
- */
-export const NAV: readonly { id: Tab["nav"]; title: string; headless?: boolean }[] = [
+/** The rail's sections, in order, each with its English title. */
+export const NAV: readonly { id: Tab["nav"]; title: string }[] = [
   { id: "publication", title: "Publication" },
   { id: "text", title: "Text" },
   { id: "page", title: "Page" },
-  { id: "styles", title: "Styles", headless: true },
+  { id: "styles", title: "Styles" },
   { id: "output", title: "Output" },
 ];
 
@@ -355,7 +350,7 @@ export function navTitle(id: Tab["nav"]): string {
 }
 
 /**
- * The Styles section's own entries, unfolded under it in the rail.
+ * The Styles section's own entries, listed under its heading in the rail.
  *
  * Typography leads because it is the one most people change, and because it
  * is the only one of these that is a *setting* — a body font is chosen once

@@ -4,10 +4,9 @@
    * grouped the way a publisher thinks about a book — which Scripture, then
    * the text, then the page, then the styles, then the output.
    *
-   * Styles unfolds into its own entries when it is open: eight groups of
-   * elements and an inspector over all of them are nouns rather than steps,
-   * and a column leaves them left-aligned, reading as a list of what can be
-   * styled.
+   * Styles is a section like the others, and its entries are always listed:
+   * eight groups of elements and an inspector over all of them, each one a
+   * click away rather than behind a click on Styles first.
    */
   import { NAV, STYLE_TABS, TABS, navTitle, subTabTitle, tabTitle } from "../lib/labels";
   import { session } from "../lib/session.svelte";
@@ -16,55 +15,55 @@
 
 <nav class="rail" aria-label={t("settingsRegion")}>
   {#each NAV as group (group.id)}
-    {#if !group.headless}
-      <div class="kicker group">{navTitle(group.id)}</div>
-    {/if}
+    <div class="kicker group">{navTitle(group.id)}</div>
     {#each TABS.filter((x) => x.nav === group.id) as tab (tab.id)}
-      <button
-        type="button"
-        class="entry"
-        class:lead={group.headless}
-        class:active={session.pane === tab.id}
-        data-search-key={`tab:${tab.id}`}
-        aria-current={session.pane === tab.id ? "page" : undefined}
-        onclick={() => (session.pane = tab.id)}
-      >
-        <span class="title">
-          {tabTitle(tab)}
-          <!--
-            **A build is the one thing in this window that takes minutes**, and
-            the rail is where a publisher is while it runs — they press Generate
-            PDF, land on Build, and then go and look at something else. So the
-            section says it is still working.
+      {#if tab.styles}
+        {#each STYLE_TABS as sub (sub.id)}
+          {@const here = session.pane === tab.id && session.stylePane === sub.id}
+          <button
+            type="button"
+            class="entry"
+            class:active={here}
+            data-search-key={`subtab:${sub.id}`}
+            aria-current={here ? "page" : undefined}
+            onclick={() => {
+              session.pane = tab.id;
+              session.stylePane = sub.id;
+            }}
+          >
+            {subTabTitle(sub)}
+          </button>
+        {/each}
+      {:else}
+        <button
+          type="button"
+          class="entry"
+          class:active={session.pane === tab.id}
+          data-search-key={`tab:${tab.id}`}
+          aria-current={session.pane === tab.id ? "page" : undefined}
+          onclick={() => (session.pane = tab.id)}
+        >
+          <span class="title">
+            {tabTitle(tab)}
+            <!--
+              **A build is the one thing in this window that takes minutes**, and
+              the rail is where a publisher is while it runs — they press Generate
+              PDF, land on Build, and then go and look at something else. So the
+              section says it is still working.
 
-            `aria-hidden`, because it is the same fact the status line already
-            announces in a live region, and announcing it twice is worse than
-            once. Motion off where the machine asks for that: the ring stays,
-            as the state dot beside it does.
-          -->
-          {#if tab.id === "build" && session.building}
-            <span class="spinner" aria-hidden="true"></span>
+              `aria-hidden`, because it is the same fact the status line already
+              announces in a live region, and announcing it twice is worse than
+              once. Motion off where the machine asks for that: the ring stays,
+              as the state dot beside it does.
+            -->
+            {#if tab.id === "build" && session.building}
+              <span class="spinner" aria-hidden="true"></span>
+            {/if}
+          </span>
+          {#if tab.id === "build" && session.diagnostics.length > 0}
+            <span class="badge count" class:bad={session.errorCount > 0}>{session.diagnostics.length}</span>
           {/if}
-        </span>
-        {#if tab.id === "build" && session.diagnostics.length > 0}
-          <span class="badge count" class:bad={session.errorCount > 0}>{session.diagnostics.length}</span>
-        {/if}
-      </button>
-      {#if tab.styles && session.pane === "styles"}
-        <div class="sub">
-          {#each STYLE_TABS as sub (sub.id)}
-            <button
-              type="button"
-              class="entry small"
-              class:active={session.stylePane === sub.id}
-              data-search-key={`subtab:${sub.id}`}
-              aria-current={session.stylePane === sub.id ? "true" : undefined}
-              onclick={() => (session.stylePane = sub.id)}
-            >
-              {subTabTitle(sub)}
-            </button>
-          {/each}
-        </div>
+        </button>
       {/if}
     {/each}
   {/each}
@@ -116,24 +115,10 @@
   .entry:hover {
     background: color-mix(in oklab, var(--acctint) 55%, transparent);
   }
-  /* A section with no heading keeps the gap a heading would have left. */
-  .entry.lead {
-    margin-block-start: 10px;
-  }
   .entry.active {
     background: var(--acctint);
     color: var(--acctext);
     font-weight: 600;
-  }
-  .sub {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    padding: 2px 0 0 14px;
-  }
-  .entry.small {
-    padding: 5px 10px;
-    font-size: 12.5px;
   }
   .title {
     display: inline-flex;

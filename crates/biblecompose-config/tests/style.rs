@@ -115,7 +115,15 @@ fn the_built_in_sheet_sets_what_a_bible_needs() {
 fn an_ordinary_paragraph_has_an_empty_style() {
     let s = style::builtin();
     assert!(s.get(StyleSelector::Paragraph(ParaStyle::P)).is_empty());
-    assert!(s.get(StyleSelector::Paragraph(ParaStyle::M)).is_empty());
+}
+
+/// `\m` is the paragraph set at the margin: it says only that its first line
+/// is not indented, and so does not take the body's indent as `\p` does.
+#[test]
+fn a_margin_paragraph_has_no_first_line_indent() {
+    let s = style::builtin();
+    let m = s.get(StyleSelector::Paragraph(ParaStyle::M));
+    assert_eq!(m.first_line_indent.map(|l| l.points()), Some(0.0));
 }
 
 // ---------------------------------------------------------------- STY-003

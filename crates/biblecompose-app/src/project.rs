@@ -401,8 +401,8 @@ fn front_matter(root: &Utf8Path, settings: &Settings, books: &[BookCode], starte
     }
     if starter {
         line("\\b");
-        line("\\m The text may be quoted in any form up to and including [number] verses without written permission of the publisher, provided the verses quoted do not amount to a complete book and do not make up [percent] percent or more of the work in which they are quoted.");
-        line("\\m Permission requests beyond these should be sent to [Publisher], [Address].");
+        line("\\pc The text may be quoted in any form up to and including [number] verses without written permission of the publisher, provided the verses quoted do not amount to a complete book and do not make up [percent] percent or more of the work in which they are quoted.");
+        line("\\pc Permission requests beyond these should be sent to [Publisher], [Address].");
         line("\\b");
         match &author {
             Some(author) => line(&format!("\\pc Published by {author}")),
@@ -412,18 +412,15 @@ fn front_matter(root: &Utf8Path, settings: &Settings, books: &[BookCode], starte
 
     line("\\periph Presentation|id=\"presentation\"");
     line("\\mt2 Presentation");
-    line("\\b");
-    line("\\pc Presented to");
-    line("\\pc ______________________________");
-    line("\\b");
-    line("\\pc By");
-    line("\\pc ______________________________");
-    line("\\b");
-    line("\\pc On the occasion of");
-    line("\\pc ______________________________");
-    line("\\b");
-    line("\\pc Date");
-    line("\\pc ______________________________");
+    // Each label, room to write in, then the line to write on: a name or a
+    // signature needs more than one line of type's height above its rule.
+    for label in ["Presented to", "By", "On the occasion of", "Date"] {
+        line("\\b");
+        line(&format!("\\pc {label}"));
+        line("\\b");
+        line("\\b");
+        line("\\pc ________________________________________");
+    }
 
     line("\\periph Table of Contents|id=\"toc\"");
     line("\\imt1 Contents");

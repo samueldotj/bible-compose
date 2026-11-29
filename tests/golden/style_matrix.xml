@@ -1,6 +1,7 @@
 <biblecompose version="1" class="biblecompose">
 <styles>
 <style for="paragraph.p" font_family="Matrix Fixture Serif" font_size="13.5pt" weight="500" italic="true" smallcaps="true" space_above="3.5pt" space_below="2.5pt" indent="7.5pt" raise="1.5pt" align="center" color="#c81414" border="true" border_width="0.75pt" border_color="#a9853c" border_gap="1.5pt" own_line="true" gap_before="2pt" gap_after="6pt" first_line_indent="11pt" uppercase="true" letter_spacing="0.5pt" background="#eeeeee"/>
+<style for="paragraph.m" first_line_indent="0pt"/>
 <style for="paragraph.pc" align="center"/>
 <style for="poetry.q1" font_family="Matrix Fixture Serif" font_size="13.5pt" weight="500" italic="true" smallcaps="true" space_above="3.5pt" space_below="2.5pt" indent="7.5pt" raise="1.5pt" align="center" color="#c81414" border="true" border_width="0.75pt" border_color="#a9853c" border_gap="1.5pt" own_line="true" gap_before="2pt" gap_after="6pt" first_line_indent="11pt" uppercase="true" letter_spacing="0.5pt" background="#eeeeee"/>
 <style for="poetry.q2" font_family="Matrix Fixture Serif" font_size="13.5pt" weight="500" italic="true" smallcaps="true" space_above="3.5pt" space_below="2.5pt" indent="18pt" raise="1.5pt" align="center" color="#c81414" border="true" border_width="0.75pt" border_color="#a9853c" border_gap="1.5pt" own_line="true" gap_before="2pt" gap_after="6pt" first_line_indent="11pt" uppercase="true" letter_spacing="0.5pt" background="#eeeeee"/>

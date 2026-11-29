@@ -45,6 +45,10 @@
     }
     // A title sits in the upper third of its page.
     if id in ("title", "halftitle", "presentation") { v(0.22 * (TEXT-BOTTOM - MT)) }
+    // A copyright page is set at the foot of its page, where a reader turning
+    // past the title expects the small print — not at the head of an
+    // otherwise empty page, where it reads as a page that ran out.
+    if id == "copyright" { v(1fr) }
     for k in elems(d) { render-block(k) }
     if id == "toc" { table-of-contents() }
   }

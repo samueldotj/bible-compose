@@ -548,6 +548,51 @@ fn the_starter_front_matter_sets_and_sheds_a_deleted_section() {
     assert!(printing.contains("PrintingInformation"), "{printing}");
     assert!(printing.contains("Hardcover:[ISBN]"), "{printing}");
 
+    // `\m` is set flush: every line of the printing page under its heading
+    // starts at the same margin, not the first one only.
+    let lefts: Vec<i64> = set
+        .iter()
+        .filter(|l| l.page == 2 && l.sizes() == vec![9.2])
+        .map(|l| l.left().round() as i64)
+        .collect();
+    assert!(
+        lefts.len() > 5 && lefts.windows(2).all(|w| w[0] == w[1]),
+        "{lefts:?}"
+    );
+
+    // The copyright page is set at its foot: its first line is in the lower
+    // half of the page. (Lines measure y down from the top, as negatives.)
+    let height = Pdf::parse(
+        &std::fs::read(report.output.as_ref().expect("a PDF").as_std_path()).expect("read"),
+    )
+    .page_sizes[0]
+        .1;
+    let top = set
+        .iter()
+        .filter(|l| l.page == 3)
+        .map(|l| -l.y)
+        .fold(f64::MAX, f64::min);
+    assert!(top > height / 2.0, "copyright starts {top} of {height}");
+
+    // The presentation page leaves room to write: more than two lines of
+    // the body's leading between a label and the rule under it.
+    let y = |text: &str| {
+        set.iter()
+            .find(|l| l.page == 4 && l.text().replace(' ', "").contains(text))
+            .map(|l| -l.y)
+            .unwrap_or_else(|| panic!("{text} on the presentation page"))
+    };
+    let rule = set
+        .iter()
+        .filter(|l| l.page == 4 && l.text().starts_with('_') && -l.y > y("Presentedto"))
+        .map(|l| -l.y)
+        .fold(f64::MAX, f64::min);
+    assert!(
+        rule - y("Presentedto") > 2.0 * 12.0,
+        "{}",
+        rule - y("Presentedto")
+    );
+
     // No hardcover, and no ISBN at all: delete the lines, and they are gone.
     let without: String = starter
         .lines()

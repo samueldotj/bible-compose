@@ -1,15 +1,13 @@
 name: Release artefacts
 
-# P5.7 and P6.1: build the typesetter, stage it, bake it into one executable,
-# and prove that executable typesets on a machine with no SILE on it.
+# Build the command-line tool and the installers for every platform, and
+# prove each executable typesets on a machine with nothing else on it.
 #
-# **The acceptance criterion is the smoke test at the end of each job**, not
-# the fact that the build succeeded. A binary that compiles and cannot set a
-# page is the failure this exists to catch, and it is the failure that a
-# packaging change produces: a missing shared library, a Lua module that did
-# not get copied, a class shadowed by a stale one. So every job ends by
-# building a PDF from a folder holding one book, with the environment scrubbed
-# of anything that could point at another SILE.
+# **The acceptance criterion is the smoke test at the end of each CLI job**,
+# not the fact that the build succeeded. A binary that compiles and cannot set
+# a page is the failure this exists to catch. The typesetter (Typst) and the
+# shipped fonts are compiled into the executable (ADR-009), so the smoke test
+# runs it from a folder holding one book and nothing else.
 #
 # Run it from the Actions tab, or by pushing a tag.
 #
@@ -21,20 +19,15 @@ name: Release artefacts
 # detail. `docs/RELEASING.md` lists what has to be supplied and how.
 on:
   workflow_dispatch:
-    inputs:
-      sile_ref:
-        description: The SILE tag to build
-        default: v0.15.13
   push:
     tags: ["v*"]
 
 env:
   CARGO_TERM_COLOR: always
-  SILE_REF: ${{ inputs.sile_ref || 'v0.15.13' }}
 
 jobs:
-  bundle:
-    name: ${{ matrix.os }}
+  cli:
+    name: cli (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       # Every platform's answer is wanted, including when one of them is no.
@@ -42,158 +35,18 @@ jobs:
       # requirement rather than on the release date.
       fail-fast: false
       matrix:
-        # Windows is not here. It is cross-built from a container in the
-        # job below, which is what S1 proved works — the native MSYS2 route
-        # was never made to configure (S1-NOTES P-9).
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
 
-      # ---------------------------------------------------------------- SILE
-      #
-      # The prerequisites and flags are S1's, one refusal at a time; see
-      # `.github/workflows/packaging-spike.yml`, which is where they were
-      # found, and `spike/S1-NOTES.md`, which says why each is there.
-
-      - name: dependencies (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential autoconf automake libtool pkg-config \
-            libharfbuzz-dev libfontconfig1-dev libicu-dev libfreetype-dev \
-            libpng-dev zlib1g-dev libexpat1-dev \
-            luajit libluajit-5.1-dev luarocks \
-            jq poppler-utils fonts-sil-gentiumplus
-
-      - name: dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install autoconf automake libtool pkg-config \
-            harfbuzz fontconfig icu4c freetype libpng expat \
-            luajit luarocks jq poppler zlib
-          # Both are keg-only, so Homebrew leaves them off the default
-          # pkg-config path and `configure` reports "cannot find Lua includes"
-          # — which sounds like a missing package and is a missing path.
-          {
-            echo "PKG_CONFIG_PATH=$(brew --prefix luajit)/lib/pkgconfig:$(brew --prefix icu4c)/lib/pkgconfig:$PKG_CONFIG_PATH"
-            # Named outright as well, because `configure` takes these directly
-            # and a second way to find the same thing costs nothing against a
-            # build that fails four minutes in.
-            echo "LUA_INCLUDE=-I$(brew --prefix luajit)/include/luajit-2.1"
-            echo "LUA_LIB=-L$(brew --prefix luajit)/lib -lluajit-5.1"
-            # **"Sorry, you need zlib with compress2" is about libpng.**
-            #
-            # libtexpdf configures itself separately, and its zlib check links
-            # `-lz -lpng`. The libpng check just above it passes, because that
-            # one uses the flags pkg-config handed back; this one falls back to
-            # plain LDFLAGS, which had no path to libpng in it. `config.log`
-            # ends the argument in one line — `ld: library 'png' not found` —
-            # and configure reports the whole check as zlib lacking a function
-            # it has had since 1998.
-            #
-            # Three wrong answers were given to this before the log was read
-            # widely enough to show the linker's own words: a missing package,
-            # a missing header path, and a C23 diagnostic. It was none of them.
-            echo "LDFLAGS=-L$(brew --prefix zlib)/lib -L$(brew --prefix libpng)/lib"
-            # luajit's headers are in here too, and have to be: setting CPPFLAGS
-            # at all *replaces* the empty default, so a later rock compiled by
-            # luarocks — which honours CPPFLAGS and not `LUA_INCLUDE` — stops
-            # finding `lua.h` the moment this variable exists.
-            echo "CPPFLAGS=-I$(brew --prefix zlib)/include -I$(brew --prefix libpng)/include -I$(brew --prefix luajit)/include/luajit-2.1"
-            # Precautionary, and honestly so: these were added on the theory
-            # that C23 promoting old warnings to errors was breaking the
-            # conftest, and they changed nothing — the failure was the linker,
-            # above. They stay because libtexpdf is a 2014 C codebase being
-            # compiled as C23, where implicit declarations and incompatible
-            # pointers are errors rather than warnings, and the next check to
-            # trip over that would fail the same illegible way.
-            echo "CFLAGS=-Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion"
-          } >> "$GITHUB_ENV"
-
-      - name: build SILE
+      - name: build
         shell: bash
-        run: |
-          git clone --depth 1 --branch "$SILE_REF" --recurse-submodules \
-            https://github.com/sile-typesetter/sile.git sile-src
-          cd sile-src
-          ./bootstrap.sh
-          # FCMATCH=true skips the check that a Gentium Plus resolves through
-          # fontconfig. SILE hard-requires one at configure time and nothing
-          # here ever asks for it — the check failed the macOS build outright,
-          # four minutes in, over a font this application does not set.
-          # `--with-system-lua-sources` is not optional, and the spike wrote
-          # down why for Windows before this hit the same wall on macOS:
-          # without it mlua links LuaJIT *statically* into the binary, which
-          # then exports nothing, while the rock modules expect to bind their
-          # Lua symbols against the host.
-          #
-          # Linux survives that because an ELF executable offers its dynamic
-          # symbols to what it loads. macOS has a two-level namespace and does
-          # not, so the first C rock SILE opens dies with `symbol not found in
-          # flat namespace '_luaL_checkinteger'` — a Lua API function, missing
-          # from a program that has a whole Lua inside it.
-          ./configure --prefix="$PWD/../runtime" --with-system-luarocks=no \
-            --with-system-lua-sources \
-            FCMATCH=true \
-            CPPFLAGS="${CPPFLAGS:-}" LDFLAGS="${LDFLAGS:-}" CFLAGS="${CFLAGS:-}"
-          make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
-          make install
+        run: cargo build --release --bin biblecompose
 
-      # An error like "Sorry, you need zlib with compress2" names a function
-      # and not the reason the link failed. `config.log` holds the compiler
-      # invocation and its output, which is what decides — and without it, a
-      # remote build is diagnosed by guessing one run at a time.
-      - name: why configure failed
-        if: failure()
-        shell: bash
-        run: |
-          for f in sile-src/config.log sile-src/libtexpdf/config.log; do
-            [ -f "$f" ] || continue
-            echo "===== $f ====="
-            # Around the failing check by name, not by position — `tail` lands
-            # in the `#define` block that ends the file and misses the conftest
-            # entirely, which is how one run was spent learning nothing.
-            # Wide enough to reach the compile command above the conftest —
-            # 40 lines put the source in view and left the invocation and
-            # its output just off the top.
-            grep -n -B 70 -A 8 -iE "compress2|failed|error" "$f" | tail -260 || true
-          done
-          echo "===== environment ====="
-          echo "CPPFLAGS=${CPPFLAGS:-unset}"
-          echo "LDFLAGS=${LDFLAGS:-unset}"
-          echo "PKG_CONFIG_PATH=${PKG_CONFIG_PATH:-unset}"
-
-      # ------------------------------------------------------------- staging
-      #
-      # One script for every platform, because the one thing that must be
-      # identical across three build recipes is what gets *removed*.
-
-      - name: stage the runtime
-        shell: bash
-        run: node scripts/stage-backend.mjs runtime stage
-
-      - name: the stage carries no networking code
-        shell: bash
-        run: node scripts/stage-backend.mjs --verify stage
-
-      # --------------------------------------------------------- the binary
-
-      - name: build with the runtime embedded
-        shell: bash
-        env:
-          BIBLECOMPOSE_SILE_BUNDLE: ${{ github.workspace }}/stage
-        run: cargo build --release --bin biblecompose --features biblecompose-sile/embedded-sile
-
-      # -------------------------------------------------------- the criterion
-      #
-      # "A fresh machine with no SILE installed builds a PDF from the installer
-      # artefact." The runner has no SILE outside the tree we just built, and
-      # the environment is scrubbed of every variable that could point at one,
-      # so what produces this PDF is the executable and nothing else.
-
+      # "A fresh machine builds a PDF from the release artefact." The runner
+      # has no typesetter and no fonts of ours installed, so what produces this
+      # PDF is the executable and nothing else.
       - name: a fresh machine builds a PDF
         shell: bash
         run: |
@@ -201,31 +54,36 @@ jobs:
           printf '%s\n' '\id JHN' '\h John' '\c 1' '\p' \
             '\v 1 In the beginning was the Word.' > smoke/JHN.usfm
           printf 'schema_version = 1\n' > smoke/biblecompose.toml
-          env -u BIBLECOMPOSE_SILE -u BIBLECOMPOSE_SILE_PATH \
-              -u BIBLECOMPOSE_SILE_BUNDLE \
-            ./target/release/biblecompose build \
-              --books smoke --project smoke --output smoke/out.pdf
+          ./target/release/biblecompose build \
+            --books smoke --project smoke --output smoke/out.pdf
           test -s smoke/out.pdf
           head -c 8 smoke/out.pdf | grep -q '%PDF' || {
             echo "the file produced is not a PDF"; exit 1; }
-          echo "smoke: $(wc -c < smoke/out.pdf) bytes from a machine with no SILE"
+          echo "smoke: $(wc -c < smoke/out.pdf) bytes from the executable alone"
 
       # Named for the platform and the architecture, because the release
       # page is one directory and `biblecompose` means three different files.
       # `macos-latest` is arm64, so the architecture is asked for rather than
       # assumed — a hosted runner's shape is not a constant.
+      #
+      # **`biblecompose-windows-x86_64.exe` read as "BibleCompose, for
+      # Windows".** It is the command-line tool, and the first person to
+      # download a release picked it, double-clicked it, and watched a console
+      # flash and vanish. The name says which one it is.
       - name: name the executable for its platform
+        id: name
         shell: bash
         run: |
-          arch=$(uname -m)
+          arch=$(uname -m); [ "$arch" = aarch64 ] && arch=arm64
+          ext=
           case "${{ runner.os }}" in
             Linux) os=linux ;;
             macOS) os=macos ;;
+            Windows) os=windows; ext=.exe; arch=x86_64 ;;
           esac
           mkdir -p dist
-          cp target/release/biblecompose "dist/biblecompose-cli-$os-$arch"
-          echo "artefact=biblecompose-cli-$os-$arch" >> "$GITHUB_OUTPUT"
-        id: name
+          cp "target/release/biblecompose$ext" "dist/biblecompose-cli-$os-$arch$ext"
+          echo "artefact=biblecompose-cli-$os-$arch$ext" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -233,107 +91,9 @@ jobs:
           path: dist/${{ steps.name.outputs.artefact }}
           if-no-files-found: error
 
-      # The staged runtime, for the installer job on this platform. Uploaded
-      # rather than rebuilt, because building SILE twice for one release is
-      # half an hour spent proving the same thing.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: stage-${{ matrix.os }}
-          path: stage
-          if-no-files-found: error
-          # An intermediate, not an artefact. 79 MB each, and the only thing
-          # that wants them is the installer job an hour later.
-          retention-days: 1
-
-  windows:
-    name: windows (cross-built)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-gnu
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      # Fedora, because it is the only distribution checked that packages the
-      # whole mingw-w64 stack SILE needs (S1-NOTES P-9).
-      - name: cross-build SILE for Windows
-        run: |
-          # `WORK` is where the script builds and stages, and it defaults to
-          # `/work` — a path *inside* the container, which the host never
-          # sees. Without this the cross-build succeeds in full and the
-          # stage leaves with the container, which reads as a failure at
-          # the `chown` below and is not one.
-          docker run --rm -v "$PWD:/out" \
-            -e SILE_REF="$SILE_REF" -e WORK=/out/work fedora:41 \
-            bash /out/spike/s1-windows-cross.sh
-          sudo chown -R "$USER" work/stage
-
-      - name: stage the runtime
-        run: node scripts/stage-backend.mjs work/stage stage
-
-      - name: the stage carries no networking code
-        run: node scripts/stage-backend.mjs --verify stage
-
-      # SILE was cross-built inside a Fedora container, which had the mingw
-      # toolchain. This step is not: it runs on the Ubuntu host, where nothing
-      # has installed one, and `windows-sys` fails with "error calling dlltool
-      # 'x86_64-w64-mingw32-dlltool': No such file or directory" — which names
-      # the tool and not the reason it is absent.
-      - name: the mingw toolchain, on the host this time
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
-
-      - name: build with the runtime embedded
-        env:
-          BIBLECOMPOSE_SILE_BUNDLE: ${{ github.workspace }}/stage
-          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
-        run: |
-          cargo build --release --target x86_64-pc-windows-gnu \
-            --bin biblecompose --features biblecompose-sile/embedded-sile
-
-      # The smoke test cannot run here — the binary is for another operating
-      # system — so it runs on a Windows runner against the artefact, which is
-      # a truer test anyway: it is the file a publisher would download.
-      - name: name the executable for its platform
-        run: |
-          mkdir -p dist
-          # **`biblecompose-windows-x86_64.exe` reads as "BibleCompose, for
-          # Windows".** It is the command-line tool, and the first person to
-          # download a release picked it, double-clicked it, and watched a
-          # console flash and vanish. The name says which one it is now.
-          cp target/x86_64-pc-windows-gnu/release/biblecompose.exe \
-             dist/biblecompose-cli-windows-x86_64.exe
-
-      # Under its own name for the release, and under the old one as well,
-      # because `windows-smoke` downloads it by that name and a smoke test
-      # should run against the file a publisher gets rather than a copy.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cli-windows-latest
-          path: dist/biblecompose-cli-windows-x86_64.exe
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: biblecompose-windows
-          path: target/x86_64-pc-windows-gnu/release/biblecompose.exe
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: stage-windows-latest
-          path: stage
-          if-no-files-found: error
-          retention-days: 1
-
   installers:
     name: installers (${{ matrix.os }})
-    needs: [bundle, windows]
+    needs: [cli]
     runs-on: ${{ matrix.os }}
     # **`secrets` is not a context a step's `if` can read.** `env` is, so the
     # secrets are lifted here and the steps below ask whether they are empty.
@@ -362,7 +122,7 @@ jobs:
       - uses: actions/checkout@v4
       # `wasm32` and `wasm-pack` because the editor's interface, staged
       # below, compiles the engine for its worker before Tauri is handed it. They belong to *this* job:
-      # putting them on `bundle`, which stages no editor, is how the first
+      # putting them on the CLI job, which stages no editor, is how the first
       # attempt at this release failed on all three platforms at once with
       # `wasm-pack: not found`.
       - uses: dtolnay/rust-toolchain@stable
@@ -372,14 +132,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-
-      # The staged runtime this platform's `bundle` job produced. The installer
-      # carries the typesetter inside the executable (ADR-006), so there is
-      # nothing to install alongside it and nothing for the `.deb` to depend on.
-      - uses: actions/download-artifact@v4
-        with:
-          name: stage-${{ matrix.os }}
-          path: stage
 
       - name: webkit (Linux)
         if: runner.os == 'Linux'
@@ -431,10 +183,9 @@ jobs:
       # its app by walking the working tree for a `tauri.conf.json`, and the
       # editor's checkout is inside the tree with one of its own. Which it
       # reaches first is the filesystem's order: 0.3.1 got ours everywhere,
-      # and 0.4.0's Linux job got the editor's — `the package
-      # 'easy-usfm-tauri' does not contain these features: embedded-editor,
-      # embedded-sile`. The stage is static files and carries no config, so
-      # with the checkout gone there is one app to find.
+      # and 0.4.0's Linux job got the editor's, and failed on features its
+      # package does not have. The stage is static files and carries no
+      # config, so with the checkout gone there is one app to find.
       - name: the editor's checkout goes, so tauri build finds only ours
         shell: bash
         run: rm -rf easy-usfm
@@ -520,15 +271,10 @@ jobs:
       # failed one.
       - name: build the installers
         shell: bash
-        env:
-          BIBLECOMPOSE_SILE_BUNDLE: ${{ github.workspace }}/stage
         run: |
-          # Both stages, or no build. An unset variable is not an error to
-          # rust-embed — the build script points it at a placeholder so the
-          # feature type-checks without a stage — and a missing editor page is
-          # not an error to Vite, so an installer missing either one builds,
-          # installs and runs, and fails only when used.
-          [ -d "${BIBLECOMPOSE_SILE_BUNDLE:?}" ] || { echo "::error::no stage at $BIBLECOMPOSE_SILE_BUNDLE"; exit 1; }
+          # The editor staged, or no build: a missing editor page is not an
+          # error to Vite, so an installer without one builds, installs and
+          # runs, and fails only when used.
           [ -f public/editor/index.html ] || { echo "::error::no editor staged in public/editor"; exit 1; }
 
           # **An empty variable is not an absent one, and the bundler cannot
@@ -550,9 +296,9 @@ jobs:
           [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 
           if [ -n "${TAURI_EXTRA_CONFIG:-}" ]; then
-            npx tauri build --features embedded-sile --config "$TAURI_EXTRA_CONFIG"
+            npx tauri build --config "$TAURI_EXTRA_CONFIG"
           else
-            npx tauri build --features embedded-sile
+            npx tauri build
           fi
 
       # Notarization is run here rather than left to the bundler, because what
@@ -632,33 +378,9 @@ jobs:
             target/release/bundle/appimage/*.AppImage.sig
           if-no-files-found: error
 
-  windows-smoke:
-    name: windows · a fresh machine builds a PDF
-    needs: windows
-    runs-on: windows-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: biblecompose-windows
-      - name: build a PDF with nothing installed
-        shell: bash
-        run: |
-          mkdir -p smoke
-          printf '%s\n' '\id JHN' '\h John' '\c 1' '\p' \
-            '\v 1 In the beginning was the Word.' > smoke/JHN.usfm
-          printf 'schema_version = 1\n' > smoke/biblecompose.toml
-          env -u BIBLECOMPOSE_SILE -u BIBLECOMPOSE_SILE_PATH \
-              -u BIBLECOMPOSE_SILE_BUNDLE \
-            ./biblecompose.exe build \
-              --books smoke --project smoke --output smoke/out.pdf
-          test -s smoke/out.pdf
-          head -c 8 smoke/out.pdf | grep -q '%PDF' || {
-            echo "the file produced is not a PDF"; exit 1; }
-          echo "smoke: $(wc -c < smoke/out.pdf) bytes from a machine with no SILE"
-
   release:
     name: draft the release
-    needs: [bundle, windows, installers, windows-smoke]
+    needs: [cli, installers]
     # Only for a tag. `workflow_dispatch` is for finding out whether the build
     # still works, and a manual run that quietly created a release would be a
     # surprise every time.
@@ -672,8 +394,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Named patterns rather than everything: the stages are intermediates and
-      # would put 240 MB of unpacked typesetter on the release page.
+      # Named patterns rather than everything, so an intermediate uploaded by
+      # a later change cannot land on the release page by accident.
       - uses: actions/download-artifact@v4
         with:
           pattern: cli-*
@@ -766,9 +488,8 @@ jobs:
             echo "## Known limitations"
             echo
             echo "In [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md),"
-            echo "with the measurement behind each. The two most likely to be met:"
-            echo "the bundled font has no italic, and on Linux and macOS the executable"
-            echo "carries the typesetter but not the system libraries it links against."
+            echo "with the measurement behind each. The one most likely to be met:"
+            echo "the bundled font has no italic, so italic is drawn slanted."
           } > notes.md
 
           # **A draft.** The workflow does the work; a person decides whether it

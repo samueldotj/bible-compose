@@ -15,22 +15,27 @@ use biblecompose_scripture::fixtures;
 use camino::Utf8PathBuf;
 use common::{have_backend, settings};
 
-/// Build against a class that fails in a stated way, and return the report.
+/// Build against a template that fails with these words, and return the
+/// report.
 ///
-/// A whole class rather than a patch of one: `SILE_PATH` resolves
-/// `classes/biblecompose.lua` from the first directory that has it, so the
-/// shortest way to make the backend fail predictably is to be that directory.
-fn build_against(class_body: &str) -> biblecompose_app::BuildReport {
+/// A whole template rather than a patch of one: a `biblecompose.typ` in one of
+/// the request's template directories stands in for the built-in template,
+/// so the shortest way to make the backend fail predictably is to be that
+/// file.
+fn build_against(words: &str) -> biblecompose_app::BuildReport {
     let guard = tempfile::tempdir().expect("temp dir");
     let root = Utf8PathBuf::from_path_buf(guard.path().to_path_buf()).expect("UTF-8 temp path");
-    let classes = root.join("sile/classes");
-    std::fs::create_dir_all(classes.as_std_path()).expect("class directory");
-    std::fs::write(classes.join("biblecompose.lua").as_std_path(), class_body)
-        .expect("write the class");
+    let templates = root.join("templates");
+    std::fs::create_dir_all(templates.as_std_path()).expect("template directory");
+    std::fs::write(
+        templates.join("biblecompose.typ").as_std_path(),
+        format!("#panic(\"{words}\")\n"),
+    )
+    .expect("write the template");
 
     let doc = fixtures::by_name("john_1_1_5").expect("a known fixture");
     let mut request = BuildRequest::new(root.clone(), root.join("out.pdf"));
-    request.sile_path = vec![root.join("sile")];
+    request.template_dirs = vec![templates];
     request.settings = settings("");
     request.styles = cascade::resolve(None, false).0;
 
@@ -48,17 +53,17 @@ fn a_known_failure_is_named() {
     if !have_backend() {
         return;
     }
-    let report = build_against("SU.error(\"Could not find requested font Nonesuch\")\n");
+    let report = build_against("Could not find requested font Nonesuch");
     assert_eq!(report.state, BuildState::Failed);
 
     let d = report
         .diagnostics
         .iter()
-        .find(|d| d.code.to_string().starts_with("SILE-"))
+        .find(|d| d.code.to_string().starts_with("TYPESET-"))
         .expect("a backend diagnostic");
     assert_eq!(
         d.code.to_string(),
-        "SILE-009",
+        "TYPESET-009",
         "expected the font mapping, got {}: {}",
         d.code,
         d.message
@@ -82,16 +87,16 @@ fn an_unknown_failure_is_not_swallowed() {
     if !have_backend() {
         return;
     }
-    let report = build_against("SU.error(\"A thing nobody has written a pattern for yet\")\n");
+    let report = build_against("A thing nobody has written a pattern for yet");
     assert_eq!(report.state, BuildState::Failed);
 
     let d = report
         .diagnostics
         .iter()
-        .find(|d| d.code.to_string().starts_with("SILE-"))
+        .find(|d| d.code.to_string().starts_with("TYPESET-"))
         .expect("a backend diagnostic");
-    // A Lua error is a Lua error, so the general class-defect entry claims it
-    // — which is honest: something inside the typesetter failed. What matters
+    // A template error is a template error, so the general defect entry
+    // claims it — which is honest: something inside the typesetter failed. What matters
     // is that it is reported at all and carries what the backend said.
     let detail = d.detail.as_deref().unwrap_or_default();
     assert!(

@@ -18,7 +18,7 @@ PDF's name is derived from the publication's, and it was always `bible.pdf`.
 | Requirement | | Verified by |
 |---|---|---|
 | **PRJ-001** | The application shall allow the user to open a folder as a BibleCompose project. | [`a_project_of_one_book_is_a_project`](../crates/biblecompose-project/tests/discovery.rs) (+1 more) |
-| **PRJ-002** | The application shall discover .usfm and .sfm files directly in the selected project folder… | [`folders_inside_the_project_are_not_scanned`](../crates/biblecompose-project/tests/discovery.rs) |
+| **PRJ-002** | The application shall discover .usfm and .sfm files directly in the selected project fo… | [`folders_inside_the_project_are_not_scanned`](../crates/biblecompose-project/tests/discovery.rs) |
 | **PRJ-003** | Each Scripture file shall be identified primarily from its USFM \id marker, not from fi… | [`a_title_page_and_a_copyright_page_precede_the_scripture`](../crates/biblecompose-app/tests/front_matter.rs) (+2 more) |
 | **PRJ-004** | The application shall detect duplicate canonical book IDs and block PDF generation unti… | [`two_files_claiming_one_book_block_the_build`](../crates/biblecompose-project/tests/discovery.rs) (+2 more) |
 | **PRJ-005** | The application shall support projects containing a subset of Bible books. | [`a_project_of_one_book_is_a_project`](../crates/biblecompose-project/tests/discovery.rs) (+2 more) |
@@ -32,10 +32,10 @@ PDF's name is derived from the publication's, and it was always `bible.pdf`.
 | **BLD-001** | The user shall be able to start PDF generation from the GUI. | [`a_folder_of_usfm_opens_with_its_books_and_its_defaults`](../crates/biblecompose-tauri/tests/commands.rs) |
 | **BLD-002** | A successful build shall create exactly one primary PDF at the resolved output path. | [relative_project.rs](../crates/biblecompose-app/tests/relative_project.rs) *(the whole suite)* |
 | **BLD-003** | The default output filename shall be derived from project name, with a configurable ove… | [`a_setting_the_project_wrote_says_where`](../crates/biblecompose-tauri/tests/commands.rs) (+1 more) |
-| **BLD-004** | The application shall not overwrite source USFM during a build. | [`a_defaults_only`](../crates/biblecompose-app/tests/acceptance.rs) (+2 more) |
+| **BLD-004** | The application shall not overwrite source USFM during a build. | [`a_defaults_only`](../crates/biblecompose-app/tests/acceptance.rs) (+4 more) |
 | **BLD-005** | The application shall capture SILE standard output, warnings, and errors and translate… | [`j_cancel`](../crates/biblecompose-app/tests/acceptance.rs) |
-| **BLD-006** | The application shall support canceling an in-progress build and terminating the SILE c… | [`j_cancel`](../crates/biblecompose-app/tests/acceptance.rs) |
-| **BLD-009** | A failed build shall not replace the last known good PDF unless the new PDF was complet… | [`j_cancel`](../crates/biblecompose-app/tests/acceptance.rs) (+1 more) |
+| **BLD-006** | The application shall support canceling an in-progress build and terminating the SILE c… | [`a_cancelled_build_reports_cancellation`](../crates/biblecompose-typst/tests/backend.rs) |
+| **BLD-009** | A failed build shall not replace the last known good PDF unless the new PDF was complet… | [`j_cancel`](../crates/biblecompose-app/tests/acceptance.rs) |
 | **BOOK-001** | Detected books shall default to canonical Bible order rather than filesystem order. | [`canonical_order_beats_the_order_files_arrive_in`](../crates/biblecompose-scripture/tests/plan.rs) (+1 more) |
 | **BOOK-002** | Project settings shall allow explicit book ordering. | [`a_configured_order_is_reflected`](../crates/biblecompose-scripture/tests/plan.rs) |
 | **BOOK-003** | Project settings shall allow books to be included or excluded without deleting source f… | [`a_book_left_out_of_the_list_does_not_appear`](../crates/biblecompose-scripture/tests/plan.rs) (+1 more) |
@@ -64,15 +64,15 @@ PDF's name is derived from the publication's, and it was always `bible.pdf`.
 | **USFM-005** | The parser shall never silently merge verse text across book boundaries or reorder Scri… | [`normalizing_the_corpus_loses_nothing`](../crates/biblecompose-testkit/tests/normalize_corpus.rs) |
 | **USFM-006** | Validation shall detect missing/invalid \id, malformed chapter/verse numbers, unclosed… | [`g_invalid_usfm`](../crates/biblecompose-app/tests/acceptance.rs) |
 | **SILE-001** | BibleCompose shall invoke SILE only through a dedicated backend adapter interface. | [`no_crate_depends_on_the_app_except_the_cli`](../crates/biblecompose-testkit/tests/architecture.rs) |
-| **SILE-002** | The application shall detect and report the SILE backend version used for each build. | [`the_backend_reports_a_version`](../crates/biblecompose-sile/tests/backend.rs) |
+| **SILE-002** | The application shall detect and report the SILE backend version used for each build. | [`the_backend_reports_a_version`](../crates/biblecompose-typst/tests/backend.rs) |
 | **SILE-005** | The generated SILE input shall be deterministic for identical normalized input and reso… | [`the_styles_block_is_byte_stable`](../crates/biblecompose-app/tests/style_golden.rs) (+3 more) |
-| **SILE-006** | Backend stderr/stdout shall be captured and associated with the active build. | [`backend_output_is_captured_from_both_streams`](../crates/biblecompose-sile/tests/backend.rs) |
+| **SILE-006** | Backend stderr/stdout shall be captured and associated with the active build. | [`backend_output_is_captured_from_both_streams`](../crates/biblecompose-typst/tests/backend.rs) |
 | **SILE-007** | SILE-specific failures shall be converted to understandable BibleCompose diagnostics wh… | [`a_known_failure_is_named`](../crates/biblecompose-app/tests/backend_failure.rs) |
 | **SILE-008** | The application shall clean temporary intermediate files after a successful build unles… | [`a_finished_build_leaves_no_scripture_on_disk`](../crates/biblecompose-app/tests/hygiene.rs) |
-| **SILE-009** | SILE custom packages used by BibleCompose shall be versioned together with BibleCompose… | [`an_unknown_failure_is_not_swallowed`](../crates/biblecompose-app/tests/backend_failure.rs) |
+| **SILE-009** | SILE custom packages used by BibleCompose shall be versioned together with BibleCompose… | [`the_template_is_the_one_built_in`](../crates/biblecompose-typst/tests/backend.rs) |
 | **PDF-001** | Generated output shall be a standards-compliant PDF readable by current mainstream PDF… | [`every_page_of_every_fixture_is_sound`](../crates/biblecompose-app/tests/corpus_build.rs) |
 | **PDF-002** | Page size, margins, columns, fonts, text direction, and supported images shall reflect… | [`a_paragraph_that_runs_for_pages_leaves_none_blank`](../crates/biblecompose-app/tests/corpus_build.rs) |
-| **PDF-003** | Fonts required for correct text display shall be embedded or otherwise handled in a pri… | [`every_page_of_every_fixture_is_sound`](../crates/biblecompose-app/tests/corpus_build.rs) (+2 more) |
+| **PDF-003** | Fonts required for correct text display shall be embedded or otherwise handled in a pri… | [`every_page_of_every_fixture_is_sound`](../crates/biblecompose-app/tests/corpus_build.rs) (+1 more) |
 | **PDF-004** | Unicode Scripture text shall render with no missing-glyph boxes when the configured fon… | [`no_corpus_book_is_blocked_by_anything_but_a_font`](../crates/biblecompose-app/tests/corpus_build.rs) |
 | **GUI-001** | The user shall be able to open a project folder from the main window. | [`a_folder_of_usfm_opens_with_its_books_and_its_defaults`](../crates/biblecompose-tauri/tests/commands.rs) |
 | **GUI-002** | The project pane shall list detected books in resolved order with included/excluded and… | [`editing_a_field_writes_the_file`](../crates/biblecompose-tauri/tests/commands.rs) (+1 more) |

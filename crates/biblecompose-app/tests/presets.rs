@@ -110,7 +110,6 @@ fn build_with(preset_id: &str) -> (tempfile::TempDir, Utf8PathBuf, Vec<Line>, Pd
     );
 
     let mut request = BuildRequest::new(root.clone(), root.join("out.pdf"));
-    request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
     request.settings = opened.settings.clone();
     request.styles = opened.styles.clone();
     request.prior = opened.diagnostics.clone();

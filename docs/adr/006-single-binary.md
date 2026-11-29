@@ -1,5 +1,7 @@
 # ADR-006 — Ship one binary that carries SILE inside it and extracts it once
 
+> **Superseded by [ADR-009](009-typst-replaces-sile.md).** SILE is no longer the typesetter; Typst is linked into the executable and nothing is extracted but fonts. Kept as the record of what was decided and why.
+
 **Status:** **Accepted** — measured on Linux and Windows by [S1](../ROADMAP.md#s1--packaging-spike). **The chosen option changed from B to C**; see [Decision](#decision). The title changed with it — the original was "…by re-executing it, not by linking SILE in-process", and the second half of that still holds
 **Supersedes:** the "not planned" line against in-process SILE in [ROADMAP Part 6](../ROADMAP.md#part-6--deliberately-excluded)
 **Relates to:** SILE-003, SILE-004, SILE-009, BLD-006, NFR-001, NFR-007

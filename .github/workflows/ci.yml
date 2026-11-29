@@ -10,10 +10,9 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  # The three platforms NFR-001 names. The backend is absent here, so the
-  # integration tests in biblecompose-sile/tests/backend.rs skip themselves
-  # with a message; everything else runs, which is the point of the Backend
-  # trait — the whole pipeline above it is testable with no typesetter.
+  # The three platforms NFR-001 names. The typesetter is linked into the
+  # binary (ADR-009), so every test that sets a PDF runs here too: there is
+  # nothing to install and nothing to skip.
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -51,11 +50,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: golden files match
-        run: cargo test -p biblecompose-sile --test golden
+        run: cargo test -p biblecompose-typst --test golden
       - name: and are unchanged after a regeneration
         shell: bash
         run: |
-          UPDATE_GOLDEN=1 cargo test -p biblecompose-sile --test golden
+          UPDATE_GOLDEN=1 cargo test -p biblecompose-typst --test golden
           if ! git diff --quiet -- tests/golden; then
             echo "::error::Regenerating the golden files changed them on ${{ matrix.os }}."
             echo "That means emission is not deterministic across platforms (DET-001)."
@@ -118,42 +117,22 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p biblecompose-testkit --test architecture -- --nocapture
 
-  # The end-to-end acceptance for M0: a fixture becomes a PDF through the real
-  # emitter, the real class and the real process invocation. Linux only for
-  # now — spike F-1 established there is no prebuilt SILE for Windows or macOS,
-  # and building it for those is P5.7.
+  # The end-to-end acceptance: a fixture becomes a PDF through the command
+  # line, on each platform, with nothing installed beside the binary.
   backend:
-    name: end-to-end with a real SILE
-    # Pinned, not `ubuntu-latest`: the upstream SILE 0.15.13 binary links
-    # ICU 70 (`libicui18n.so.70`), which the 24.04 image carries and the
-    # 26.04 image that `ubuntu-latest` became in October 2026 does not. Move
-    # this when the pinned SILE is one built against a newer ICU.
-    runs-on: ubuntu-24.04
+    name: end-to-end through the CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-
-      - name: install SILE and its Lua rocks
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            lua5.1 liblua5.1-0-dev luarocks libexpat1-dev zlib1g-dev libssl-dev \
-            libharfbuzz0b libfontconfig1 libicu-dev
-          bash spike/setup-wsl.sh
-
-      - name: typeset every fixture
-        env:
-          SILE_PATH: ${{ github.workspace }}/sile
-        run: |
-          source ~/.local/bin/sile-env
-          cargo test -p biblecompose-sile --test backend -- --nocapture
-
       - name: the CLI produces a PDF
-        env:
-          SILE_PATH: ${{ github.workspace }}/sile
+        shell: bash
         run: |
-          source ~/.local/bin/sile-env
-          cargo run -p biblecompose-cli -- build \
-            --fixture john_1_1_5 --output /tmp/ci.pdf --sile-path "$SILE_PATH"
-          test -s /tmp/ci.pdf
+          mkdir -p ci-out
+          cargo run -p biblecompose-cli -- build             --fixture john_1_1_5 --project ci-out --output ci-out/ci.pdf
+          test -s ci-out/ci.pdf

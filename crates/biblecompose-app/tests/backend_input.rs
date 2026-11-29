@@ -1,10 +1,10 @@
 //! P2.3 part 2 and P3.4 — resolved configuration reaching the page.
 //!
-//! The interesting failure here is not a wrong value, it is a value the class
-//! has never heard of: SILE treats an undeclared class option as a hard error,
-//! so an option the application sends and the class does not declare is a
-//! build that dies at the typesetting step with a message about Lua. The last
-//! test in this file is the one that stops that reaching a user.
+//! The interesting failure here is not a wrong value, it is a value the
+//! template has never heard of: a setting the application sends and nothing
+//! reads is a knob that turns nothing, and one the template reads and nothing
+//! sends is a feature no publisher can reach. The last two tests hold both
+//! ends together.
 
 use biblecompose_app::backend_input::class_options;
 use biblecompose_config::{settings, ConfigDocument, Settings};
@@ -99,64 +99,74 @@ fn no_option_value_carries_a_file_path() {
     }
 }
 
-/// The one that matters: every option the application sends is one the class
-/// declares.
-///
-/// SILE errors on an undeclared class option, so a mismatch here is not a
-/// wrong page — it is a build that fails inside Lua, at the last step, after
-/// the publisher has waited for it. Read out of the class's own `OPTIONS`
-/// table rather than a list kept here, because a second list is a second
-/// thing to forget.
-#[test]
-fn every_option_the_application_sends_is_one_the_class_declares() {
-    let class = repo_root().join("sile/classes/biblecompose.lua");
-    let source = std::fs::read_to_string(class.as_std_path()).expect("the class is readable");
-
-    let declared: Vec<&str> = source
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("{ key = \""))
-        .filter_map(|rest| rest.split('"').next())
-        .collect();
-    assert!(
-        declared.len() > 10,
-        "the OPTIONS table was not found — has the class changed shape? {declared:?}"
-    );
-
-    for (key, _) in class_options(&Settings::builtin()) {
-        // `papersize` is the base class's, not ours.
-        if key == "papersize" {
+/// The settings the template reads: every key named in a call to `opt`,
+/// `flag`, `thick` or `rule-ink` in any of its modules. Read out of the
+/// template itself rather than a list kept here, because a second list is a
+/// second thing to forget.
+fn read_by_the_template() -> Vec<String> {
+    let dir = repo_root().join("crates/biblecompose-typst/typst");
+    let mut keys = Vec::new();
+    for entry in std::fs::read_dir(dir.as_std_path()).expect("the template folder") {
+        let path = entry.expect("an entry").path();
+        if path.extension().and_then(|e| e.to_str()) != Some("typ") {
             continue;
         }
+        let text = std::fs::read_to_string(&path).expect("a readable module");
+        for call in ["opt(\"", "flag(\"", "thick(\"", "rule-ink(\""] {
+            for (at, _) in text.match_indices(call) {
+                let rest = &text[at + call.len()..];
+                let key: String = rest
+                    .chars()
+                    .take_while(|c| c.is_ascii_lowercase())
+                    .collect();
+                if !key.is_empty() && rest[key.len()..].starts_with('"') && !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+    }
+    assert!(
+        keys.len() > 20,
+        "the template's settings were not found: {keys:?}"
+    );
+    keys
+}
+
+/// The running head's twelve slots are read by a name the template puts
+/// together — `recto` or `verso`, `header` or `footer`, and the position.
+fn a_head_slot(key: &str) -> bool {
+    ["recto", "verso"].iter().any(|side| {
+        key.strip_prefix(side).is_some_and(|rest| {
+            ["header", "footer"].iter().any(|line| {
+                rest.strip_prefix(line)
+                    .is_some_and(|pos| ["left", "center", "right"].contains(&pos))
+            })
+        })
+    })
+}
+
+/// Every setting the application sends is one the template reads.
+#[test]
+fn every_option_the_application_sends_is_one_the_template_reads() {
+    let read = read_by_the_template();
+    for (key, _) in class_options(&Settings::builtin()) {
         assert!(
-            declared.contains(&key.as_str()),
-            "the application sends `-O {key}`, which sile/classes/biblecompose.lua \
-             does not declare. SILE treats that as a hard error, so this would fail \
-             the build at the typesetting step.\n  declared: {declared:?}"
+            read.contains(&key) || a_head_slot(&key),
+            "the application sends `{key}`, which no module of the template reads — \
+             a setting that changes nothing on the page.\n  read: {read:?}"
         );
     }
 }
 
-/// And the other direction, which is a milder problem but still one: a class
-/// option nothing sets is a setting a publisher cannot reach.
+/// And the other direction: a setting the template reads that nothing sends
+/// is a feature a publisher cannot reach.
 #[test]
-fn every_option_the_class_declares_is_one_the_application_sends() {
-    let class = repo_root().join("sile/classes/biblecompose.lua");
-    let source = std::fs::read_to_string(class.as_std_path()).expect("the class is readable");
-    let declared: Vec<&str> = source
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("{ key = \""))
-        .filter_map(|rest| rest.split('"').next())
-        .collect();
-
-    // Every option comes from the settings file: nothing describes *this run*
-    // rather than the publication, since a build is always the whole
-    // publication. The rule is that a knob with nothing attached to it is a
-    // defect, and there are no exemptions to examine.
+fn every_option_the_template_reads_is_one_the_application_sends() {
     let sent = class_options(&Settings::builtin());
-    for key in declared {
+    for key in read_by_the_template() {
         assert!(
-            sent.iter().any(|(k, _)| k == key),
-            "the class declares `{key}`, but no setting reaches it — it is a knob \
+            sent.iter().any(|(k, _)| *k == key),
+            "the template reads `{key}`, but no setting reaches it — it is a knob \
              with nothing attached to it"
         );
     }

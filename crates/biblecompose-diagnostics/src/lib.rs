@@ -42,7 +42,7 @@ impl Stage {
             Stage::Style => "STY",
             Stage::Asset => "ASSET",
             Stage::Font => "FONT",
-            Stage::Backend => "SILE",
+            Stage::Backend => "TYPESET",
             Stage::Output => "OUT",
         }
     }
@@ -483,7 +483,7 @@ pub mod code {
             //      about the result says the emphasis went missing.
             MISSING_FACE = "005",
         }
-        Backend "SILE" {
+        Backend "TYPESET" {
             NOT_FOUND = "001",
             VERSION_UNREADABLE = "002",
             NONZERO_EXIT = "003",

@@ -4,6 +4,21 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
 
 ## Unreleased
 
+* **Typst replaces SILE as the typesetter** ([ADR-009](docs/adr/009-typst-replaces-sile.md)).
+  The same XML reaches a template compiled into the application, so there is
+  no runtime to unpack and nothing to install: the executable and its fonts
+  are the whole of it. Every page a project sets is set the same way it was —
+  your five projects were compared page by page — with three differences you
+  may notice. **Builds are several times faster** (a whole Tamil Bible in
+  under a minute). **Projects SILE could not finish now build**: one stopped
+  at page 6 with "Multiliner stack inconsistency". **The contents page is set
+  in place**, first, rather than last and moved. Messages from the typesetter
+  now begin `TYPESET-` where they began `SILE-`, with the same numbers. The
+  build's progress bar fills at the end of typesetting rather than page by
+  page. One known difference: a quotation that opens mid-line
+  (`quotes.start = "in_line"`) with a hang breaks its lines differently from
+  SILE; `new_line`, the usual choice, is unchanged.
+
 * **More front matter, every word of it yours to change.** The title page
   now says what the book contains, worked out from the books the
   publication includes: *Containing the Old and New Testaments*, or *The

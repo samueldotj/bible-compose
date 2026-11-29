@@ -1,5 +1,7 @@
 # ADR-002 — Generate XML for SILE, not TeX-like `.sil`
 
+> **Partly superseded by [ADR-009](009-typst-replaces-sile.md).** The decision here — the backend input is XML, so Scripture is data — stands, and the Typst template reads the same XML. What is said about running SILE as a process no longer applies.
+
 **Status:** Accepted — confirmed by the S0 spike
 **Relates to:** SRS §10 (SILE integration), §15 (security), SILE-005, SILE-009
 **Evidence:** [spike/NOTES.md](../../spike/NOTES.md) F-13, and the renders in [spike/out/render/](../../spike/out/render/)

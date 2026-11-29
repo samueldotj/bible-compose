@@ -511,22 +511,14 @@ impl Line {
     }
 }
 
+/// How many of the most recently begun lines a mark may still join.
+const RECENT_LINES: usize = 4;
+
 impl Pdf {
     /// Every mark in the file, in page order and then in placement order.
     pub fn marks(raw: &[u8]) -> Vec<Mark> {
-        let objects = objects(raw);
         let mut out = Vec::new();
-        for (index, page) in page_order(&objects).into_iter().enumerate() {
-            let Some(body) = objects.get(&page) else {
-                continue;
-            };
-            let fonts = page_fonts(&objects, body);
-            let Some(content) = reference(body, b"/Contents").and_then(|n| stream(&objects, n))
-            else {
-                continue;
-            };
-            read_content(&content, &fonts, index + 1, &mut out);
-        }
+        read_pages(raw, &mut out, &mut Vec::new());
         out
     }
 
@@ -539,145 +531,8 @@ impl Pdf {
     /// at the top, so `y` runs downward and negative — which is what lets a
     /// test compare a rule with the text beside it directly.
     pub fn rules(raw: &[u8]) -> Vec<Rule> {
-        let objects = objects(raw);
         let mut out = Vec::new();
-        for (index, page) in page_order(&objects).into_iter().enumerate() {
-            let Some(body) = objects.get(&page) else {
-                continue;
-            };
-            let Some(content) = reference(body, b"/Contents").and_then(|n| stream(&objects, n))
-            else {
-                continue;
-            };
-            let text = String::from_utf8_lossy(&content);
-            let mut stack: Vec<&str> = Vec::new();
-            let mut thickness = 1.0f64;
-            let mut color = (0.0f64, 0.0f64, 0.0f64);
-            // The fill colour, for a filled rectangle: a block of colour is
-            // read back as a rule as thick as the block is tall.
-            let mut fill = (0.0f64, 0.0f64, 0.0f64);
-            let mut rect: Option<(f64, f64, f64, f64)> = None;
-            let mut saved: Vec<(f64, Rgb, Rgb)> = Vec::new();
-            let mut from: Option<(f64, f64)> = None;
-            let mut to: Option<(f64, f64)> = None;
-            for token in (Tokens { rest: &text }) {
-                match token {
-                    "w" => {
-                        if let [width] = tail(&stack, 1) {
-                            thickness = width.parse().unwrap_or(thickness);
-                        }
-                    }
-                    "q" => saved.push((thickness, color, fill)),
-                    "Q" => {
-                        if let Some((t, c, f)) = saved.pop() {
-                            thickness = t;
-                            color = c;
-                            fill = f;
-                        }
-                    }
-                    "rg" => {
-                        if let [r, g, b] = tail(&stack, 3) {
-                            if let (Ok(r), Ok(g), Ok(b)) = (r.parse(), g.parse(), b.parse()) {
-                                fill = (r, g, b);
-                            }
-                        }
-                    }
-                    "g" => {
-                        if let [g] = tail(&stack, 1) {
-                            if let Ok(g) = g.parse::<f64>() {
-                                fill = (g, g, g);
-                            }
-                        }
-                    }
-                    "re" => {
-                        if let [x, y, w, h] = tail(&stack, 4) {
-                            if let (Ok(x), Ok(y), Ok(w), Ok(h)) = (
-                                x.parse::<f64>(),
-                                y.parse::<f64>(),
-                                w.parse::<f64>(),
-                                h.parse::<f64>(),
-                            ) {
-                                rect = Some((x, y, w, h));
-                            }
-                        }
-                    }
-                    "f" | "f*" => {
-                        if let Some((x, y, w, h)) = rect.take() {
-                            out.push(Rule {
-                                page: index + 1,
-                                x1: x,
-                                y1: y + h / 2.0,
-                                x2: x + w,
-                                y2: y + h / 2.0,
-                                thickness: h.abs(),
-                                color: fill,
-                            });
-                        }
-                    }
-                    "RG" => {
-                        if let [r, g, b] = tail(&stack, 3) {
-                            if let (Ok(r), Ok(g), Ok(b)) = (r.parse(), g.parse(), b.parse()) {
-                                color = (r, g, b);
-                            }
-                        }
-                    }
-                    "G" => {
-                        if let [g] = tail(&stack, 1) {
-                            if let Ok(g) = g.parse::<f64>() {
-                                color = (g, g, g);
-                            }
-                        }
-                    }
-                    "K" => {
-                        if let [c, m, y, k] = tail(&stack, 4) {
-                            if let (Ok(c), Ok(m), Ok(y), Ok(k)) = (
-                                c.parse::<f64>(),
-                                m.parse::<f64>(),
-                                y.parse::<f64>(),
-                                k.parse::<f64>(),
-                            ) {
-                                color = (
-                                    (1.0 - c) * (1.0 - k),
-                                    (1.0 - m) * (1.0 - k),
-                                    (1.0 - y) * (1.0 - k),
-                                );
-                            }
-                        }
-                    }
-                    "m" | "l" => {
-                        if let [x, y] = tail(&stack, 2) {
-                            if let (Ok(x), Ok(y)) = (x.parse(), y.parse()) {
-                                if token == "m" {
-                                    from = Some((x, y));
-                                } else {
-                                    to = Some((x, y));
-                                }
-                            }
-                        }
-                    }
-                    "S" => {
-                        if let (Some((x1, y1)), Some((x2, y2))) = (from, to) {
-                            out.push(Rule {
-                                page: index + 1,
-                                x1,
-                                y1,
-                                x2,
-                                y2,
-                                thickness,
-                                color,
-                            });
-                        }
-                        from = None;
-                        to = None;
-                    }
-                    _ => {}
-                }
-                stack.push(token);
-                if stack.len() > 8 {
-                    stack.remove(0);
-                }
-            }
-        }
+        read_pages(raw, &mut Vec::new(), &mut out);
         out
     }
 
@@ -689,8 +544,14 @@ impl Pdf {
     pub fn lines(raw: &[u8]) -> Vec<Line> {
         let mut out: Vec<Line> = Vec::new();
         for mark in Pdf::marks(raw) {
-            match out
+            // Only among the last few lines begun: a raised verse number
+            // interrupts a line for a mark or two, but the same baseline met
+            // again much later is another column's line, which shares the
+            // first one's y whenever the two columns happen to line up.
+            let recent = out.len().saturating_sub(RECENT_LINES);
+            match out[recent..]
                 .iter_mut()
+                .rev()
                 .find(|l| l.page == mark.page && l.y.to_bits() == mark.y.to_bits())
             {
                 Some(line) => line.marks.push(mark),
@@ -715,7 +576,7 @@ impl Pdf {
 /// One drawn rule: a stroked line from one end to the other, in the marks'
 /// frame.
 /// A colour as red, green and blue from 0 to 1.
-type Rgb = (f64, f64, f64);
+pub(crate) type Rgb = (f64, f64, f64);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rule {
@@ -844,8 +705,16 @@ fn walk_pages(objects: &BTreeMap<u32, Vec<u8>>, node: u32, out: &mut Vec<u32>, d
 /// `/Font << /F1 5 0 R >>` on a page's resources, each with its decoded map.
 fn page_fonts(objects: &BTreeMap<u32, Vec<u8>>, page: &[u8]) -> BTreeMap<String, Face> {
     let mut out = BTreeMap::new();
-    let Some(resources) = reference(page, b"/Resources").and_then(|n| objects.get(&n)) else {
-        return out;
+    let inline;
+    let resources = match reference(page, b"/Resources").and_then(|n| objects.get(&n)) {
+        Some(r) => r,
+        None => match between(page, b"/Resources", b'<', b'>') {
+            Some(r) => {
+                inline = r;
+                &inline
+            }
+            None => return out,
+        },
     };
     let Some(fonts) = between(resources, b"/Font", b'<', b'>') else {
         return out;
@@ -865,20 +734,106 @@ fn page_fonts(objects: &BTreeMap<u32, Vec<u8>>, page: &[u8]) -> BTreeMap<String,
                 .map(|cmap| to_unicode(&cmap))
                 .unwrap_or_default();
             let named = font.map(|f| base_font(f)).unwrap_or_default();
-            out.insert(name, Face { map, name: named });
+            let wide = font.is_some_and(|f| {
+                find(f, b"/Type0").is_some() || find(f, b"/Subtype/Type0").is_some()
+            });
+            let (widths, default_width) = font.map(|f| font_widths(objects, f)).unwrap_or_default();
+            out.insert(
+                name,
+                Face {
+                    map,
+                    name: named,
+                    wide,
+                    widths,
+                    default_width,
+                },
+            );
         }
     }
     out
 }
 
-type ToUnicode = BTreeMap<u32, String>;
+pub(crate) type ToUnicode = BTreeMap<u32, String>;
 
 /// What a page's resources say about one font: how to read its codes, and what
 /// it is called.
 #[derive(Debug, Clone, Default)]
-struct Face {
-    map: ToUnicode,
-    name: String,
+pub(crate) struct Face {
+    pub(crate) map: ToUnicode,
+    pub(crate) name: String,
+    /// Two bytes a code, as a `Type0` font with `Identity-H` reads them.
+    pub(crate) wide: bool,
+    /// Glyph advances in thousandths of an em, by code: a `Type0` font's
+    /// `/W` (with `/DW` for the rest) or a simple font's `/Widths`. Empty
+    /// when the font says nothing, and then runs are not split into words.
+    pub(crate) widths: BTreeMap<u32, f64>,
+    pub(crate) default_width: f64,
+}
+
+/// A font's advances: `/W [c [w1 w2 …] c1 c2 w …]` on its descendant, or
+/// `/FirstChar n /Widths [ … ]` on a simple font.
+fn font_widths(objects: &BTreeMap<u32, Vec<u8>>, font: &[u8]) -> (BTreeMap<u32, f64>, f64) {
+    let mut out = BTreeMap::new();
+    let words = |b: &[u8]| -> Vec<String> {
+        String::from_utf8_lossy(b)
+            .replace('[', " [ ")
+            .replace(']', " ] ")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect()
+    };
+    if let Some(desc) = between(font, b"/DescendantFonts", b'[', b']')
+        .and_then(|d| references_in(&d).first().copied())
+        .and_then(|n| objects.get(&n))
+    {
+        let dw = integer(desc, b"/DW").map(|v| v as f64).unwrap_or(1000.0);
+        if let Some(w) = between(desc, b"/W", b'[', b']') {
+            let toks = words(&w);
+            let mut i = 0;
+            while i < toks.len() {
+                let Ok(first) = toks[i].parse::<f64>() else {
+                    i += 1;
+                    continue;
+                };
+                if toks.get(i + 1).map(String::as_str) == Some("[") {
+                    let mut j = i + 2;
+                    let mut c = first as u32;
+                    while j < toks.len() && toks[j] != "]" {
+                        if let Ok(v) = toks[j].parse::<f64>() {
+                            out.insert(c, v);
+                            c += 1;
+                        }
+                        j += 1;
+                    }
+                    i = j + 1;
+                } else if let (Some(Ok(last)), Some(Ok(v))) = (
+                    toks.get(i + 1).map(|t| t.parse::<f64>()),
+                    toks.get(i + 2).map(|t| t.parse::<f64>()),
+                ) {
+                    for c in first as u32..=last as u32 {
+                        out.insert(c, v);
+                    }
+                    i += 3;
+                } else {
+                    i += 1;
+                }
+            }
+        }
+        return (out, dw);
+    }
+    if let (Some(first), Some(w)) = (
+        integer(font, b"/FirstChar"),
+        between(font, b"/Widths", b'[', b']'),
+    ) {
+        for (k, v) in words(&w)
+            .iter()
+            .filter_map(|t| t.parse::<f64>().ok())
+            .enumerate()
+        {
+            out.insert(first as u32 + k as u32, v);
+        }
+    }
+    (out, 0.0)
 }
 
 /// A `/ToUnicode` CMap, as far as `bfchar` and `bfrange` go.
@@ -968,105 +923,62 @@ fn base_font(font: &[u8]) -> String {
     strip_subset_prefix(&name)
 }
 
-fn read_content(data: &[u8], fonts: &BTreeMap<String, Face>, page: usize, out: &mut Vec<Mark>) {
-    let text = String::from_utf8_lossy(data);
-    let words = Tokens { rest: &text };
-    let mut stack: Vec<&str> = Vec::new();
-    let empty = Face::default();
-    let mut face = &empty;
-    let (mut size, mut x, mut y) = (0.0f64, 0.0f64, 0.0f64);
-
-    for token in words {
-        match token {
-            "Tf" => {
-                if let [name, points] = tail(&stack, 2) {
-                    size = points.parse().unwrap_or(size);
-                    face = fonts.get(name.trim_start_matches('/')).unwrap_or(&empty);
-                }
-            }
-            // Both are a translation of the text line matrix; SILE emits one
-            // per `BT`, so treating them as absolute and relative alike is the
-            // same answer here and the relative reading is the safer one.
-            "Td" | "TD" => {
-                if let [dx, dy] = tail(&stack, 2) {
-                    x += dx.parse().unwrap_or(0.0);
-                    y += dy.parse().unwrap_or(0.0);
-                }
-            }
-            "Tm" => {
-                if let [.., ex, ey] = tail(&stack, 6) {
-                    x = ex.parse().unwrap_or(x);
-                    y = ey.parse().unwrap_or(y);
-                }
-            }
-            "BT" => {
-                x = 0.0;
-                y = 0.0;
-            }
-            _ => {
-                if let Some(hex) = token.strip_prefix('<').and_then(|t| t.strip_suffix('>')) {
-                    let decoded: String = hex
-                        .as_bytes()
-                        .chunks(4)
-                        .filter_map(|c| hex_u32(&String::from_utf8_lossy(c)))
-                        .map(|code| {
-                            face.map
-                                .get(&code)
-                                .cloned()
-                                .unwrap_or('\u{fffd}'.to_string())
-                        })
-                        .collect();
-                    out.push(Mark {
-                        page,
-                        x,
-                        y,
-                        size,
-                        text: decoded,
-                        face: face.name.clone(),
-                    });
-                }
-            }
-        }
-        stack.push(token);
-        if stack.len() > 8 {
-            stack.remove(0);
-        }
-    }
-}
-
-/// The last `n` tokens, or fewer — an operator given too few operands simply
-/// fails to match the pattern the caller destructures with.
-fn tail<'s, 'a>(stack: &'s [&'a str], n: usize) -> &'s [&'a str] {
-    &stack[stack.len().saturating_sub(n)..]
-}
-
-/// Content-stream tokens: hex strings whole, everything else on whitespace and
-/// on the array brackets that wrap a `TJ`.
-struct Tokens<'a> {
-    rest: &'a str,
-}
-
-impl<'a> Iterator for Tokens<'a> {
-    type Item = &'a str;
-
-    fn next(&mut self) -> Option<&'a str> {
-        self.rest = self
-            .rest
-            .trim_start_matches(|c: char| c.is_whitespace() || c == '[' || c == ']');
-        if self.rest.is_empty() {
-            return None;
-        }
-        let end = if self.rest.starts_with('<') {
-            self.rest.find('>').map_or(self.rest.len(), |i| i + 1)
-        } else {
-            self.rest
-                .find(|c: char| c.is_whitespace() || c == '[' || c == ']' || c == '<')
-                .unwrap_or(self.rest.len())
+/// Every page's marks and rules, through [`pdf_content::interpret`].
+fn read_pages(raw: &[u8], marks: &mut Vec<Mark>, rules: &mut Vec<Rule>) {
+    let objects = objects(raw);
+    for (index, page) in page_order(&objects).into_iter().enumerate() {
+        let Some(body) = objects.get(&page) else {
+            continue;
         };
-        let (token, rest) = self.rest.split_at(end);
-        self.rest = rest;
-        Some(token)
+        let fonts = page_fonts(&objects, body);
+        let height = page_height(&objects, page).unwrap_or(0.0);
+        let mut content = Vec::new();
+        for n in contents(body) {
+            if let Some(c) = stream(&objects, n) {
+                content.extend_from_slice(&c);
+                content.push(b' ');
+            }
+        }
+        if content.is_empty() {
+            continue;
+        }
+        crate::pdf_content::interpret(&content, &fonts, index + 1, height, marks, rules);
     }
+}
+
+/// A page's content streams: `/Contents 8 0 R` or `/Contents[8 0 R 9 0 R]`.
+fn contents(page: &[u8]) -> Vec<u32> {
+    let Some(at) = find(page, b"/Contents") else {
+        return Vec::new();
+    };
+    let rest = &page[at + b"/Contents".len()..];
+    let text = String::from_utf8_lossy(&rest[..rest.len().min(512)]).into_owned();
+    let t = text.trim_start();
+    if let Some(inner) = t.strip_prefix('[') {
+        let inner = inner.split(']').next().unwrap_or("");
+        return references_in(inner.as_bytes());
+    }
+    digits(t).into_iter().collect()
+}
+
+/// The height of a page's media box, inherited from the page tree if the page
+/// does not carry its own.
+fn page_height(objects: &BTreeMap<u32, Vec<u8>>, page: u32) -> Option<f64> {
+    let mut node = page;
+    for _ in 0..32 {
+        let body = objects.get(&node)?;
+        if let Some(b) = between(body, b"/MediaBox", b'[', b']') {
+            let nums: Vec<f64> = String::from_utf8_lossy(&b)
+                .split_whitespace()
+                .filter_map(|t| t.parse().ok())
+                .collect();
+            if let [_, y0, _, y1] = nums.as_slice() {
+                return Some(y1 - y0);
+            }
+        }
+        node = reference(body, b"/Parent")?;
+    }
+    None
 }
 
 /// `/Key 12 0 R` → `12`, and `/Key[12 0 R]` too.
@@ -1195,56 +1107,104 @@ impl Pdf {
     /// into `/Kids` with `/Limits`, so a reader that only knows the flat form
     /// works on a one-chapter file and returns nothing for a Bible.
     pub fn destinations(raw: &[u8]) -> Vec<String> {
-        let objects = objects(raw);
-        let root = catalog(&objects)
-            .and_then(|c| reference(c, b"/Names"))
-            .and_then(|n| objects.get(&n))
-            .and_then(|n| reference(n, b"/Dests"));
-        let mut out = Vec::new();
-        if let Some(root) = root {
-            walk_names(&objects, root, 0, &mut out);
-        }
-        out
+        name_tree(&objects(raw))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
     }
 
     /// The outline, flattened depth-first — which is the order a reader sees.
     pub fn bookmarks(raw: &[u8]) -> Vec<Bookmark> {
         let objects = objects(raw);
+        let names = name_tree(&objects);
         let mut out = Vec::new();
         let first = catalog(&objects)
             .and_then(|c| reference(c, b"/Outlines"))
             .and_then(|n| objects.get(&n))
             .and_then(|o| reference(o, b"/First"));
         if let Some(first) = first {
-            walk_outline(&objects, first, 1, &mut out);
+            walk_outline(&objects, &names, first, 1, &mut out);
         }
         out
     }
 }
 
+/// Every named destination with the object it points at, in tree order.
+///
+/// SILE refers to the tree from the catalog (`/Names 12 0 R`, then
+/// `/Dests 13 0 R`); Typst writes both dictionaries inline
+/// (`/Names<</Dests<</Names[…]>>>>`), so each step takes either.
+fn name_tree(objects: &BTreeMap<u32, Vec<u8>>) -> Vec<(String, Option<u32>)> {
+    let mut out = Vec::new();
+    let root = catalog(objects)
+        .and_then(|c| dict_or_ref(objects, c, b"/Names"))
+        .and_then(|n| dict_or_ref(objects, &n, b"/Dests"));
+    if let Some(root) = root {
+        walk_names(objects, &root, 0, &mut out);
+    }
+    out
+}
+
+/// The dictionary `key` names: written inline as `<<…>>`, or `N 0 R`.
+fn dict_or_ref(objects: &BTreeMap<u32, Vec<u8>>, body: &[u8], key: &[u8]) -> Option<Vec<u8>> {
+    let at = find(body, key)? + key.len();
+    let rest = &body[at..];
+    let skip = rest.iter().take_while(|c| c.is_ascii_whitespace()).count();
+    if rest[skip..].starts_with(b"<<") {
+        let mut depth = 0i32;
+        for (i, c) in rest[skip..].iter().enumerate() {
+            match c {
+                b'<' => depth += 1,
+                b'>' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(rest[skip..skip + i + 1].to_vec());
+                    }
+                }
+                _ => {}
+            }
+        }
+        return None;
+    }
+    reference(body, key).and_then(|n| objects.get(&n)).cloned()
+}
+
 /// One node of a name tree: its children, or its own names.
-fn walk_names(objects: &BTreeMap<u32, Vec<u8>>, node: u32, depth: usize, out: &mut Vec<String>) {
+fn walk_names(
+    objects: &BTreeMap<u32, Vec<u8>>,
+    body: &[u8],
+    depth: usize,
+    out: &mut Vec<(String, Option<u32>)>,
+) {
     if depth > 32 {
         return;
     }
-    let Some(body) = objects.get(&node) else {
-        return;
-    };
     if let Some(kids) = between(body, b"/Kids", b'[', b']') {
         for child in references_in(&kids) {
-            walk_names(objects, child, depth + 1, out);
+            if let Some(child) = objects.get(&child) {
+                walk_names(objects, child, depth + 1, out);
+            }
         }
         return;
     }
     if let Some(names) = between(body, b"/Names", b'[', b']') {
-        // `(JHN)11 0 R(JHN.3)12 0 R` — the array alternates name and target,
-        // and only the names are wanted.
-        out.extend(
-            sections(&String::from_utf8_lossy(&names), "(", ")")
-                .into_iter()
-                .map(str::to_owned),
-        );
+        out.extend(name_pairs(&String::from_utf8_lossy(&names)));
     }
+}
+
+/// `(JHN)11 0 R(JHN.3)12 0 R` — the array alternates name and target.
+fn name_pairs(text: &str) -> Vec<(String, Option<u32>)> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('(') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find(')') else { break };
+        let name = after[..end].to_owned();
+        rest = &after[end + 1..];
+        let target = &rest[..rest.find('(').unwrap_or(rest.len())];
+        out.push((name, references_in(target.as_bytes()).first().copied()));
+    }
+    out
 }
 
 fn catalog(objects: &BTreeMap<u32, Vec<u8>>) -> Option<&Vec<u8>> {
@@ -1256,6 +1216,7 @@ fn catalog(objects: &BTreeMap<u32, Vec<u8>>) -> Option<&Vec<u8>> {
 /// One item and its siblings, each followed by its own children.
 fn walk_outline(
     objects: &BTreeMap<u32, Vec<u8>>,
+    names: &[(String, Option<u32>)],
     node: u32,
     level: usize,
     out: &mut Vec<Bookmark>,
@@ -1273,16 +1234,34 @@ fn walk_outline(
             .get("Title")
             .cloned()
             .unwrap_or_default(),
-        dest: between(body, b"/D", b'(', b')')
-            .map(|d| String::from_utf8_lossy(&d).into_owned())
-            .unwrap_or_default(),
+        dest: outline_dest(body, names),
     });
     if let Some(child) = reference(body, b"/First") {
-        walk_outline(objects, child, level + 1, out);
+        walk_outline(objects, names, child, level + 1, out);
     }
     if let Some(next) = reference(body, b"/Next") {
-        walk_outline(objects, next, level, out);
+        walk_outline(objects, names, next, level, out);
     }
+}
+
+/// The name an outline item goes to. SILE writes it by name, `/D(JHN.1)` in
+/// a GoTo action; Typst writes `/Dest 12 0 R`, the very array object the
+/// name tree maps `JHN.1` to, so the name is the one with that target.
+fn outline_dest(body: &[u8], names: &[(String, Option<u32>)]) -> String {
+    if let Some(at) = find(body, b"/Dest") {
+        let rest = String::from_utf8_lossy(&body[at + b"/Dest".len()..]).into_owned();
+        let rest = rest.trim_start();
+        if let Some(target) = digits::<u32>(rest).filter(|_| !rest.starts_with('(')) {
+            return names
+                .iter()
+                .find(|(_, t)| *t == Some(target))
+                .map(|(n, _)| n.clone())
+                .unwrap_or_default();
+        }
+    }
+    between(body, b"/D", b'(', b')')
+        .map(|d| String::from_utf8_lossy(&d).into_owned())
+        .unwrap_or_default()
 }
 
 /// Every `/Key(value)` and `/Key<hex>` in a dictionary, decoded.
@@ -1396,6 +1375,35 @@ mod tests {
             inflate_body(objects.get(&1).expect("object 1")),
             Some(payload.to_vec())
         );
+    }
+
+    /// The name tree and the outline as each backend writes them: SILE by
+    /// reference and by name, Typst inline and by the destination's object.
+    #[test]
+    fn destinations_and_outline_read_from_either_writer() {
+        let sile = b"%PDF-1.5\n\
+            1 0 obj\n<</Type/Catalog/Names 2 0 R/Outlines 4 0 R>>\nendobj\n\
+            2 0 obj\n<</Dests 3 0 R>>\nendobj\n\
+            3 0 obj\n<</Names[(GEN)9 0 R(GEN.1)10 0 R]>>\nendobj\n\
+            4 0 obj\n<</Type/Outlines/First 5 0 R>>\nendobj\n\
+            5 0 obj\n<</Title(Genesis)/A<</S/GoTo/D(GEN)>>/First 6 0 R>>\nendobj\n\
+            6 0 obj\n<</Title(Genesis 1)/A<</S/GoTo/D(GEN.1)>>>>\nendobj\n";
+        let typst = b"%PDF-1.7\n\
+            1 0 obj\n<</Type/Catalog/Outlines 4 0 R/Names<</Dests<</Names[(GEN)10 0 R(GEN.1)12 0 R]>>>>>>\nendobj\n\
+            4 0 obj\n<</Type/Outlines/First 5 0 R>>\nendobj\n\
+            5 0 obj\n<</Parent 4 0 R/First 6 0 R/Title(Genesis)/Dest 10 0 R>>\nendobj\n\
+            6 0 obj\n<</Parent 5 0 R/Title(Genesis 1)/Dest 12 0 R>>\nendobj\n\
+            10 0 obj\n[17 0 R/XYZ 70 781 0]\nendobj\n\
+            12 0 obj\n[17 0 R/XYZ 70 773 0]\nendobj\n";
+        for raw in [&sile[..], &typst[..]] {
+            assert_eq!(Pdf::destinations(raw), vec!["GEN", "GEN.1"]);
+            let marks = Pdf::bookmarks(raw);
+            let seen: Vec<(usize, &str, &str)> = marks
+                .iter()
+                .map(|b| (b.level, b.title.as_str(), b.dest.as_str()))
+                .collect();
+            assert_eq!(seen, vec![(1, "Genesis", "GEN"), (2, "Genesis 1", "GEN.1")]);
+        }
     }
 
     /// `/N 111/First 907` — no space before the next key, which is legal and is

@@ -71,15 +71,16 @@ pub fn without_italic<'a>(
     out.into_iter().collect::<Vec<_>>().join("|")
 }
 
-/// The optical-size axis of each font that has one, as the class reads it:
-/// `Family=min:max`, joined by `|`.
+/// The optical-size axis of each font that has one, as the template reads
+/// it: `Family=min:max:default`, joined by `|`.
 ///
 /// Only these fonts are given an optical size. Asking a font without the
 /// axis for one is not ignored but refused — SILE's instancer fails, and the
 /// build with it — so the class has to know which fonts can take one, and
 /// the range each can, before it asks.
 pub fn optical_axes<'a>(fonts: impl IntoIterator<Item = &'a ResolvedFont>) -> String {
-    let mut out: std::collections::BTreeMap<String, (f32, f32)> = std::collections::BTreeMap::new();
+    let mut out: std::collections::BTreeMap<String, (f32, f32, f32)> =
+        std::collections::BTreeMap::new();
     for font in fonts {
         if out.contains_key(&font.family) {
             continue;
@@ -95,11 +96,14 @@ pub fn optical_axes<'a>(fonts: impl IntoIterator<Item = &'a ResolvedFont>) -> St
             .into_iter()
             .find(|a| a.tag == ttf_parser::Tag::from_bytes(b"opsz"))
         {
-            out.insert(font.family.clone(), (axis.min_value, axis.max_value));
+            out.insert(
+                font.family.clone(),
+                (axis.min_value, axis.max_value, axis.def_value),
+            );
         }
     }
     out.into_iter()
-        .map(|(family, (min, max))| format!("{family}={min}:{max}"))
+        .map(|(family, (min, max, def))| format!("{family}={min}:{max}:{def}"))
         .collect::<Vec<_>>()
         .join("|")
 }

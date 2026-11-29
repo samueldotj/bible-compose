@@ -1,12 +1,13 @@
 //! Fixtures, golden helpers and PDF assertions.
 //!
-//! Deliberately free of any dependency on `biblecompose-sile`: it is consumed
+//! Deliberately free of any dependency on the backend crate: it is consumed
 //! by that crate's own tests, and depending back would break ADR-004's rule
 //! and create a cycle.
 
 pub mod corpus;
 pub mod golden;
 pub mod pdf;
+mod pdf_content;
 
 use camino::Utf8PathBuf;
 

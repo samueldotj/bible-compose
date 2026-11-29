@@ -1,0 +1,20 @@
+[package]
+name = "bc-typst-embed"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "G0 spike: Typst linked into a Rust binary, template embedded."
+
+# Standalone: not a member of the BibleCompose workspace.
+[workspace]
+
+[dependencies]
+typst = "0.15.1"
+typst-pdf = "0.15.1"
+typst-layout = "0.15.1"
+typst-kit = { version = "0.15.1", features = ["scan-fonts"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

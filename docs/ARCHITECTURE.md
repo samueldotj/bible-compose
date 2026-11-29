@@ -1,5 +1,7 @@
 # Architecture
 
+> **Typst replaced SILE as the typesetter** ([ADR-009](adr/009-typst-replaces-sile.md)). Where this document records what SILE did — the S0 measurements, the class-option and process sections — it is the record of why the boundary is shaped as it is; the boundary itself is unchanged.
+
 The design for BibleCompose: layering, the three document models, configuration and style resolution, font pre-flight, the backend contract, build orchestration, and testing.
 
 This is a design against [SRS v0.1](SRS-v0.1.md). Where it departs from the specification, the reason is recorded in [SRS-REVIEW](SRS-REVIEW.md).
@@ -26,7 +28,7 @@ Frontend           Svelte + Vite + TypeScript  (no SvelteKit, no router, no SSR)
 PDF preview        pdf.js in the webview
 USFM engine        usfm-core (shared with easy-usfm) → usfm3, pinned
 Configuration      toml_edit — one parse, format-preserving, span-carrying
-Typesetting        SILE 0.15, pinned, as a child process
+Typesetting        Typst 0.15, linked in as a library (ADR-009)
 Backend input      XML, generated; never TeX-like .sil, never string-templated
 ```
 
@@ -45,20 +47,21 @@ Two of these are not free choices. The webview is what supplies complex-script t
                     │  cancellation, project session          │
                     └───┬───────────┬───────────┬─────────────┘
                         │           │           │
-        ┌───────────────▼──┐  ┌─────▼───────┐  ┌▼──────────────────┐
-        │ biblecompose-    │  │ biblecompose│  │ biblecompose-sile │
-        │ project          │  │ -config     │  │ Backend impl:     │
-        │ discovery, ids,  │  │ settings +  │  │ XML emit, invoke, │
-        │ asset paths,     │  │ styles,     │  │ log mapping       │
-        │ caches           │  │ cascade,    │  └───────┬───────────┘
-        └───────┬──────────┘  │ provenance  │          │ child process
+        ┌───────────────▼──┐  ┌─────▼───────┐  ┌▼───────────────────┐
+        │ biblecompose-    │  │ biblecompose│  │ biblecompose-typst │
+        │ project          │  │ -config     │  │ Backend impl:      │
+        │ discovery, ids,  │  │ settings +  │  │ XML emit, Typst    │
+        │ asset paths,     │  │ styles,     │  │ template, compile  │
+        │ caches           │  │ cascade,    │  └───────┬────────────┘
+        └───────┬──────────┘  │ provenance  │          │ on a thread
                 │             └─────────────┘          ▼
-        ┌───────▼──────────┐                     ┌───────────┐
-        │ biblecompose-    │                     │   SILE    │
-        │ scripture        │                     │  + bc Lua │
-        │ USJ → normalized │                     │   class   │
-        │ ScriptureDocument│                     └─────┬─────┘
-        └───────┬──────────┘                           ▼
+        ┌───────▼──────────┐                     ┌────────────┐
+        │ biblecompose-    │                     │   Typst    │
+        │ scripture        │                     │ + template │
+        │ USJ → normalized │                     │ (compiled  │
+        │ ScriptureDocument│                     │    in)     │
+        └───────┬──────────┘                     └─────┬──────┘
+                │                                      ▼
                 │                                     PDF
         ┌───────▼──────────┐
         │   usfm-core      │  shared crate, no BibleCompose concepts
@@ -70,7 +73,7 @@ Two of these are not free choices. The webview is what supplies complex-script t
 
 `biblecompose-config` also reaches `biblecompose-scripture`, for one reason: a style is keyed by the marker it applies to, and the markers are the model's vocabulary. Mirroring them into the style layer would be a second list of every supported marker, kept where it cannot be checked against the first.
 
-The arrows that are *not* there are the design. `biblecompose-scripture` does not know what a page is. `biblecompose-config` does not know what SILE is. `biblecompose-sile` is the only crate that has ever heard of SILE, and it is reached only through a trait. Nothing below `biblecompose-app` knows a GUI exists.
+The arrows that are *not* there are the design. `biblecompose-scripture` does not know what a page is. `biblecompose-config` does not know what the typesetter is. `biblecompose-typst` is the only crate that has heard of Typst, and it is reached only through a trait — which is why replacing SILE with it ([ADR-009](adr/009-typst-replaces-sile.md)) changed one crate and the app's wiring. Nothing below `biblecompose-app` knows a GUI exists.
 
 ## 3. Crates
 
@@ -84,15 +87,12 @@ crates/
 │                              note and reference structure, figure resolution
 ├── biblecompose-config/       settings and styles: schema, defaults, cascade,
 │                              provenance, toml_edit read/write, validation
-├── biblecompose-sile/         Backend trait impl: XML emitter, process invocation,
-│                              log mapping, version detection
+├── biblecompose-typst/        the Backend trait and its implementation: XML emitter,
+│   └── typst/                 the template in modules, compiled in; the shipped
+│                              fonts, compiled in and unpacked once
 ├── biblecompose-diagnostics/  Diagnostic, Severity, codes, source locations
 ├── biblecompose-cli/          headless build — the test harness and dev tool
 └── biblecompose-testkit/      fixtures, golden helpers, PDF assertions
-
-sile/
-├── classes/biblecompose.lua   the versioned rendering contract
-└── packages/                  notes, references, figures, running heads
 
 defaults/
 ├── biblecompose.toml          embedded via include_str!
@@ -116,7 +116,7 @@ ScriptureDocument   ← composition-oriented, canon-ordered
       ↓ + ResolvedSettings + ResolvedStyles   (both carrying provenance)
 XML emission
       ↓
-SILE + biblecompose class
+Typst + the BibleCompose template
       ↓
 PDF
 ```
@@ -206,7 +206,7 @@ pub enum Origin {
 
 STY-008's inspector is then a read of the resolved map. CFG-007's "reset to default" is deleting the key whose origin is a file. STY-004's diagnostic has somewhere to point.
 
-**Resolved settings reach the backend as class options, on the command line.** SILE does not read class options from an XML root — measured, not assumed — so they are passed with `-O key=value`, in a fixed order, as plain strings. The translation lives in `biblecompose-app`, the only crate that has heard of both the configuration layer and the backend, which is also where [ADR-005](adr/005-provenance.md)'s rule that provenance cannot reach the emitter becomes a signature rather than a convention. Hiding a verse number is a class option and not an emission change: the document says *what* and the class says *how* ([ADR-002](adr/002-sile-interface.md)), so turning numbers back on needs no re-emission.
+**Resolved settings reach the backend as a JSON object of strings**, beside the XML, in a fixed order — the names are the ones SILE's class options had, so a setting means the same thing it always did. The translation lives in `biblecompose-app`, the only crate that has heard of both the configuration layer and the backend, which is also where [ADR-005](adr/005-provenance.md)'s rule that provenance cannot reach the emitter becomes a signature rather than a convention. Hiding a verse number is a setting and not an emission change: the document says *what* and the template says *how* ([ADR-002](adr/002-sile-interface.md)), so turning numbers back on needs no re-emission.
 
 **Style selectors are typed, not strings** (STY-003):
 
@@ -320,7 +320,7 @@ pub trait Backend {
 
 One trait, one implementation, no second model behind it ([ADR-004](adr/004-no-layout-crate.md)). SILE-001 is satisfied because this trait is the only route to the backend and nothing above `biblecompose-app` can reach it.
 
-**The generated input is XML** ([ADR-002](adr/002-sile-interface.md)). SILE treats XML as a first-class input and elements as command invocations, which means the BibleCompose Lua class defines the vocabulary and Scripture never becomes syntax:
+**The generated input is XML** ([ADR-002](adr/002-sile-interface.md)). The template reads it with Typst's `xml()` as data — the template defines the vocabulary and Scripture never becomes syntax:
 
 ```xml
 <biblecompose version="1" class="biblecompose">
@@ -343,13 +343,13 @@ A backslash in Scripture is a backslash. A brace is a brace. The serializer esca
 
 **Determinism has two different standards** ([SRS-REVIEW F4](SRS-REVIEW.md#f4--reproducible-is-two-different-claims-and-must-be-split)). The XML is byte-reproducible and asserted as such by golden files. The PDF is asserted structurally — page count, geometry, embedded fonts, per-page extracted text, image presence.
 
-The reason the PDF cannot be byte-compared is worth recording exactly, because the obvious explanation is the wrong one. SILE already zeroes the document `/ID` and writes no creation date. What varies is the **font subset tag**, which is randomly generated per run: four builds of identical input gave four different hashes and two different file sizes, differing only in tags like `AYABNL+DejaVuSerif` versus `HQTCEM+DejaVuSerif`. So the structural comparison strips the six-letter prefix before comparing font names, and nobody wastes an afternoon looking for a `SOURCE_DATE_EPOCH` that does not exist.
+Under SILE the PDF could not be byte-compared, because its **font subset tag** was random per run (`AYABNL+DejaVuSerif` against `HQTCEM+DejaVuSerif`), so the structural comparison strips the six-letter prefix. Typst derives the tag from a hash and reads no clock, so two builds of the same input are byte-identical; the structural assertions stay, because they say *what* is wrong when something is.
 
 One rule enforces the first: **no `HashMap` on the emission path**. Rust randomizes its iteration order per process, so a single `HashMap` in configuration resolution, style resolution, or emission makes the golden tests fail intermittently and unreproducibly. `BTreeMap` or `IndexMap`, lint-enforced.
 
-**The Lua class is versioned with the application** (SILE-009). The `version` attribute on the root element is the contract; the class refuses a version it does not know, which turns a mismatched install into one clear message rather than a page of Lua stack traces.
+**The template is versioned with the application** (SILE-009) because it is compiled into it: there is no class file on disk to be a different release's.
 
-**Invocation is a child process, and stays one for v1.** SILE 0.15 is a Rust binary with an embedded Lua VM, and it does publish a crate, so in-process embedding is imaginable later. It is the wrong trade now: a child process gives a hard failure boundary for a Lua error (NFR-007), and it gives cancellation, which an embedded VM does not (BLD-006). Arguments are passed as an array; nothing is ever concatenated into a shell string (§15).
+**Typesetting runs in-process, on a thread of its own** ([ADR-009](adr/009-typst-replaces-sile.md)). Typst cannot be interrupted, so a cancelled build stops waiting for the thread at once and the thread finishes into a work directory nobody reads (BLD-006); a panic in the typesetter is caught at the thread boundary and becomes a diagnostic (NFR-007). Under SILE this was a child process, for the same two reasons.
 
 ## 9. Build orchestration
 
@@ -390,7 +390,7 @@ pub struct Diagnostic {
 }
 ```
 
-Codes carry their stage as a prefix — `USFM-`, `CFG-`, `STY-`, `FONT-`, `SILE-`, `OUT-` — so DIA-004's filtering is a field comparison and a test asserting a code cannot silently match a different stage's.
+Codes carry their stage as a prefix — `USFM-`, `CFG-`, `STY-`, `FONT-`, `TYPESET-`, `OUT-` — so DIA-004's filtering is a field comparison and a test asserting a code cannot silently match a different stage's.
 
 Two rules the SRS implies but does not state. **Validation runs to completion before the backend is invoked** (DIA-002): a blocked build reports every blocking issue at once, not the first. And **diagnostics quote at most one elided source line, never the full context**, and the build log carries no Scripture by default — NFR-010, which is easy to satisfy at the start and impossible to retrofit once the log format is relied upon.
 
@@ -439,7 +439,7 @@ Six layers, running headless through `biblecompose-cli`.
 
 SRS §15 as written, with the mechanism named for each clause.
 
-Scripture and configuration cannot inject Lua because they are XML text nodes, not command syntax (§8). SILE is invoked with an argument array through the process API; nothing is concatenated into a shell string. Asset references resolve inside the project directory, and a path escaping it is a diagnostic rather than a silent read — checked after canonicalization, so `..` and symlinks are both covered. Temporary directories come from the OS API and are removed unless `keep_intermediates` is set.
+Scripture and configuration cannot inject markup because they are XML text nodes and JSON strings that the template reads as data, never as source (§8). The typesetter is a library call; there is no shell and no command line to concatenate anything into. The template imports no packages, and the typesetter is given no network access, so a build cannot fetch anything (NFR-004). Asset references resolve inside the project directory, and a path escaping it is a diagnostic rather than a silent read — checked after canonicalization, so `..` and symlinks are both covered. Temporary directories come from the OS API and are removed unless `keep_intermediates` is set.
 
 Nothing leaves the machine on any path a project takes: no telemetry, ever, and no network call in loading, validating, composing or writing a PDF — the offline end-to-end test (NFR-004) is what keeps that true. There are exactly two requests this application can make, and a person has to click for each: fetching a named font (§7.6, FONT-006), and "Check for updates" on the start screen ([ADR-008](adr/008-click-to-update.md)). The font request goes to one host, which `biblecompose-tauri::download` checks before connecting; the update check asks one fixed file on this project's GitHub releases, and `biblecompose-tauri::update` refuses a download from anywhere but those releases before the updater verifies its signature. Neither carries a query string or anything identifying, and nothing asks on its own — not at start-up, not on a timer. Both live in the shell rather than in `biblecompose-app` so that "a build needs no network" is enforced by the dependency graph: the crate that composes a page has no HTTP client linked into it, and neither has the CLI.
 

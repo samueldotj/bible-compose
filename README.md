@@ -1,6 +1,6 @@
 # BibleCompose
 
-A desktop application that turns a folder of USFM Scripture files into a publication-quality PDF, using SILE as the typesetting backend.
+A desktop application that turns a folder of USFM Scripture files into a publication-quality PDF, using Typst, linked into the application, as the typesetting backend.
 
 Open a project folder. BibleCompose discovers the books, validates them, merges built-in defaults with your optional settings and style overrides, and composes a PDF. A folder of valid USFM and nothing else is enough to get one.
 
@@ -12,7 +12,7 @@ Open a project folder. BibleCompose discovers the books, validates them, merges 
 
 **M0 through M5 complete, and most of M6.** A folder of USFM opens in a window,
 is validated, styled, and composed into a PDF; the application ships as one
-executable carrying its own typesetter. 499 tests, 9 crates.
+executable carrying its own typesetter. 686 tests, 9 crates.
 
 ```bash
 biblecompose build --books ./MyBible --project ./MyBible
@@ -26,7 +26,7 @@ on; installers need signing certificates, which are bought rather than written;
 the bundled fonts need their redistribution terms settled with the people who
 own them. Everything those wait on is outside this repository.
 
-S0 answered the feasibility question — SILE sets a Bible page in Latin and in Tamil, with balanced columns, footnotes, running heads carrying the live verse range, and vector artwork. Its bundled `bible` class turned out to be unusable, so [`sile/classes/biblecompose.lua`](sile/classes/biblecompose.lua) is ours. Findings and evidence in [spike/NOTES.md](spike/NOTES.md).
+S0 answered the feasibility question with SILE, which set every page up to version 0.6. [ADR-009](docs/adr/009-typst-replaces-sile.md) replaced it with Typst: the same XML contract, read by [a template](crates/biblecompose-typst/typst/) compiled into the executable. Evidence in [TYPST-G0-REPORT](docs/TYPST-G0-REPORT.md) and [TYPST-PROGRESS](docs/TYPST-PROGRESS.md).
 
 | | Milestone | What it means |
 |---|---|---|
@@ -60,7 +60,10 @@ Decisions and their rejected alternatives:
 [003 GUI and preview](docs/adr/003-gui.md) ·
 [004 no layout crate](docs/adr/004-no-layout-crate.md) ·
 [005 provenance](docs/adr/005-provenance.md) ·
-[006 single binary](docs/adr/006-single-binary.md)
+[006 single binary](docs/adr/006-single-binary.md) ·
+[007 editor in process](docs/adr/007-editor-in-process.md) ·
+[008 click to update](docs/adr/008-click-to-update.md) ·
+[009 Typst replaces SILE](docs/adr/009-typst-replaces-sile.md)
 
 ## Design in one page
 
@@ -73,7 +76,7 @@ ScriptureDocument   ← composition-oriented, canon-ordered
       ↓ + ResolvedSettings + ResolvedStyles   (carrying where each value came from)
 XML emission   ← Scripture is a text node, never syntax
       ↓
-SILE + the BibleCompose class
+Typst + the BibleCompose template (compiled in)
       ↓
 PDF
 ```
@@ -81,11 +84,11 @@ PDF
 Six choices carry the design:
 
 - **The USFM engine is shared, not rewritten.** [`easy-usfm`](https://github.com/samueldotj/easy-usfm)'s core — parser facade, marker table, diagnostics, corpus, fuzzing, differential oracle — becomes a crate both products depend on.
-- **The backend input is XML.** Scripture is a text node, so it cannot become a command. The guarantee that a verse cannot inject Lua is a property of the format, not of an escaping function.
-- **Bible typesetting lives in a versioned SILE class.** Rust decides *what*, the class decides *how*.
+- **The backend input is XML.** Scripture is a text node, so it cannot become a command. The guarantee that a verse cannot inject markup is a property of the format, not of an escaping function.
+- **Bible typesetting lives in a Typst template compiled into the binary.** Rust decides *what*, the template decides *how*.
 - **Nothing is neutral that does not need to be.** A `Backend` trait, not a backend-neutral layout model.
 - **Resolved settings and styles remember where they came from.** Which is what makes "why does this look like this" answerable.
-- **One binary, but still two processes.** The application re-executes itself to typeset, so it ships as a single file without giving up cancellation or crash isolation.
+- **One binary, nothing to install.** The typesetter and the default fonts are compiled in; a build runs on its own thread, so cancelling is immediate and a crash in the typesetter is reported rather than fatal.
 
 ## Relationship to easy-usfm
 

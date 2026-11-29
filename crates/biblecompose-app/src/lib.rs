@@ -1,11 +1,10 @@
 //! Build orchestration: the state machine, cancellation, and the one place
 //! that knows the order of the pipeline.
 //!
-//! The only crate permitted to depend on `biblecompose-sile` (ADR-004), and
+//! The only crate permitted to depend on `biblecompose-typst` (ADR-004), and
 //! the only thing that orchestrates — `biblecompose-core` from SRS §12.1 is
 //! gone because its stated job had exactly one caller.
 
-pub mod arrange;
 pub mod asset;
 pub mod backend_input;
 pub mod cover;
@@ -21,7 +20,7 @@ pub mod watch;
 use biblecompose_config::{ResolvedStyles, Settings};
 use biblecompose_diagnostics::{code, Diagnostic, Diagnostics};
 use biblecompose_scripture::ScriptureDocument;
-use biblecompose_sile::{BackendEvent, BackendJob, SileBackend, Stream};
+use biblecompose_typst::{BackendEvent, BackendJob, Stream, TypstBackend};
 use std::io::Write;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -33,18 +32,17 @@ pub use watch::{Changes, Fingerprint};
 
 /// The backend boundary, re-exported.
 ///
-/// ADR-004's rule is that no crate but this one depends on
-/// `biblecompose-sile`, and that no *SILE-specific* type leaks past here.
-/// `Backend` and `CancelToken` are the boundary itself rather than anything
-/// SILE-specific, so they cross; [`SileBackend`], the implementation, does
-/// not, and nothing above this crate ever names it. The distinction is
-/// asserted in `biblecompose-testkit/tests/architecture.rs`.
-pub use biblecompose_sile::{Backend, CancelToken};
+/// ADR-004's rule is that no crate but this one depends on the backend
+/// crate, and that no backend-specific type leaks past here. `Backend` and
+/// `CancelToken` are the boundary itself, so they cross; `TypstBackend`, the
+/// implementation, does not, and nothing above this crate ever names it. The
+/// distinction is asserted in `biblecompose-testkit/tests/architecture.rs`.
+pub use biblecompose_typst::{Backend, CancelToken};
 
 /// The version written on emitted documents (SILE-009).
-pub const CONTRACT_VERSION: &str = biblecompose_sile::CONTRACT_VERSION;
+pub const CONTRACT_VERSION: &str = biblecompose_typst::CONTRACT_VERSION;
 
-/// Emitted backend input, with the SILE-specific parts left behind.
+/// Emitted backend input, with the backend-specific parts left behind.
 #[derive(Debug, Clone)]
 pub struct EmittedDocument {
     pub xml: String,
@@ -56,7 +54,7 @@ pub struct EmittedDocument {
 ///
 /// The golden-file path: fast, hermetic, and needs no typesetter installed.
 pub fn emit(doc: &ScriptureDocument, styles: &ResolvedStyles) -> EmittedDocument {
-    let e = biblecompose_sile::emit(doc, &backend_input::style_rules(styles));
+    let e = biblecompose_typst::emit(doc, &backend_input::style_rules(styles));
     EmittedDocument {
         xml: e.xml,
         unsupported: e.dropped.into_iter().map(|u| u.marker).collect(),
@@ -65,8 +63,7 @@ pub fn emit(doc: &ScriptureDocument, styles: &ResolvedStyles) -> EmittedDocument
 
 /// The backend version string, for `--version` and the build log (SILE-002).
 pub fn backend_version() -> Result<String, Diagnostic> {
-    let backend = SileBackend::discover()?;
-    backend.version().map(|v| v.raw)
+    the_backend()?.version().map(|v| v.raw)
 }
 
 /// Every font a build could resolve, checked against the Scripture (GUI-003).
@@ -82,9 +79,7 @@ pub fn fonts(
     project_root: &Utf8Path,
     characters: &std::collections::BTreeSet<char>,
 ) -> Vec<font::Choice> {
-    let dirs = SileBackend::discover()
-        .map(|b| b.font_dirs())
-        .unwrap_or_default();
+    let dirs = the_backend().map(|b| b.font_dirs()).unwrap_or_default();
     font::choices(project_root, &dirs, characters)
 }
 
@@ -92,15 +87,13 @@ pub fn fonts(
 /// or none when there is no backend — for a caller, such as the cover, that
 /// resolves a family the way the build would without running the build.
 pub fn backend_font_dirs() -> Vec<Utf8PathBuf> {
-    SileBackend::discover()
-        .map(|b| b.font_dirs())
-        .unwrap_or_default()
+    the_backend().map(|b| b.font_dirs()).unwrap_or_default()
 }
 
 /// Run a build against the backend this installation ships.
 ///
 /// Callers never name a backend. Which one is used, and how it is found, is
-/// this crate's business — which is what keeps `SileBackend` from appearing in
+/// this crate's business — which is what keeps `TypstBackend` from appearing in
 /// the CLI, the GUI, or anywhere else.
 pub fn build(
     doc: &ScriptureDocument,
@@ -108,7 +101,7 @@ pub fn build(
     cancel: &CancelToken,
     reporter: &mut BuildReporter,
 ) -> BuildReport {
-    let backend = match SileBackend::discover() {
+    let backend = match the_backend() {
         Ok(b) => b,
         Err(e) => {
             reporter.advance(BuildState::Loading);
@@ -116,7 +109,13 @@ pub fn build(
             return failed(reporter, Diagnostics::new(), e);
         }
     };
-    build_with(doc, request, &backend, cancel, reporter)
+    build_with(doc, request, backend.as_ref(), cancel, reporter)
+}
+
+/// The backend this installation builds with (ADR-009). Boxed so the choice
+/// is one place and nothing above names it.
+fn the_backend() -> Result<Box<dyn Backend>, Diagnostic> {
+    Ok(Box::new(TypstBackend::new()))
 }
 
 /// What a build needs to know that is not in the document.
@@ -125,8 +124,9 @@ pub struct BuildRequest {
     pub project_root: Utf8PathBuf,
     /// Where the finished PDF goes. Never written to until the build succeeds.
     pub output: Utf8PathBuf,
-    /// Directories the backend resolves classes and packages from.
-    pub sile_path: Vec<Utf8PathBuf>,
+    /// Directories searched for a `biblecompose.typ` to use in place of the
+    /// built-in template: a development and test override, empty in use.
+    pub template_dirs: Vec<Utf8PathBuf>,
     /// SILE-008 / BLD-008.
     pub keep_intermediates: bool,
     /// Resolved settings. Defaults to the built-in ones, so a caller that has
@@ -156,7 +156,7 @@ impl BuildRequest {
         BuildRequest {
             project_root: project_root.into(),
             output: output.into(),
-            sile_path: Vec::new(),
+            template_dirs: Vec::new(),
             keep_intermediates: false,
             settings: Settings::builtin(),
             styles: biblecompose_config::cascade::resolve(None, false).0,
@@ -172,8 +172,8 @@ impl BuildRequest {
         self.output.clone()
     }
 
-    pub fn with_sile_path(mut self, dirs: Vec<Utf8PathBuf>) -> Self {
-        self.sile_path = dirs;
+    pub fn with_template_dirs(mut self, dirs: Vec<Utf8PathBuf>) -> Self {
+        self.template_dirs = dirs;
         self
     }
 
@@ -312,9 +312,12 @@ pub fn build_with(
 
     // ---- emit --------------------------------------------------------------
     reporter.advance(BuildState::Emitting);
-    let emitted = biblecompose_sile::emit_hiding(
+    // Families, not files: the backend loads the project's fonts itself and
+    // finds a face by its family.
+    let style_rules = backend_input::style_rules(&request.styles);
+    let emitted = biblecompose_typst::emit_hiding(
         doc,
-        &backend_input::style_rules_with(&request.styles, &style_fonts),
+        &style_rules,
         backend_input::hidden(&request.settings).without_figures(assets.omitted),
     );
     for u in &emitted.dropped {
@@ -351,10 +354,9 @@ pub fn build_with(
         xml: emitted.xml,
         work_dir: build_dir.path().to_owned(),
         pdf_name: output_file_name(&destination),
-        sile_path: request.sile_path.clone(),
+        template_dirs: request.template_dirs.clone(),
         project_root: request.project_root.clone(),
-        class: "biblecompose".to_owned(),
-        class_options: {
+        settings: {
             let mut options = backend_input::class_options_with(
                 &request.settings,
                 body_font.as_ref(),
@@ -403,16 +405,10 @@ pub fn build_with(
         .or_else(|| pages::estimate(doc, &request.settings))
         .or_else(|| remembered_pages(&request.project_root));
     let pages = AtomicU32::new(0);
-    // What the class says, at the end of its run, about the front matter it
-    // set last — see `arrange`.
-    let mut front = arrange::FrontMatter::default();
     let outcome = {
         let reporter = &*reporter;
         backend.run(&job, cancel, &mut |event| match event {
             BackendEvent::Log(line) => {
-                if let Some(reported) = arrange::FrontMatter::parse_log_line(&line.text) {
-                    front = reported;
-                }
                 let stream = match line.stream {
                     Stream::Stdout => "stdout",
                     Stream::Stderr => "stderr",
@@ -476,11 +472,6 @@ pub fn build_with(
     pages::remember(&shape, set);
 
     reporter.advance(BuildState::Publishing);
-    // The front matter was set last; it is bound first.
-    if let Err(e) = arrange::front_first(&outcome.pdf, front) {
-        build_dir.keep();
-        return failed(reporter, diagnostics, e);
-    }
     if let Err(e) = publish(&outcome.pdf, &destination) {
         build_dir.keep();
         return failed(reporter, diagnostics, e);
@@ -558,7 +549,7 @@ fn remember_pages(project_root: &Utf8Path, pages: u32) {
     let _ = std::fs::write(path.as_std_path(), pages.to_string());
 }
 
-fn enrich_with_reference(d: Diagnostic, map: &biblecompose_sile::LineMap) -> Diagnostic {
+fn enrich_with_reference(d: Diagnostic, map: &biblecompose_typst::LineMap) -> Diagnostic {
     let Some(detail) = d.detail.as_deref().or(Some(d.message.as_str())) else {
         return d;
     };
@@ -621,7 +612,7 @@ fn failed(
 mod tests {
     use super::*;
     use biblecompose_scripture::fixtures;
-    use biblecompose_sile::{BackendOutcome, BackendVersion, LogLine};
+    use biblecompose_typst::{BackendOutcome, BackendVersion, LogLine};
 
     /// A backend that does what it is told without needing SILE installed.
     /// The point of the trait: everything above it is testable on a machine

@@ -123,7 +123,6 @@ impl Project {
     ) -> biblecompose_app::BuildReport {
         let opened = project::open(&self.root);
         let mut request = BuildRequest::new(self.root.clone(), self.root.join("out.pdf"));
-        request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
         request.settings = opened.settings.clone();
         request.styles = opened.styles.clone();
         request.prior = opened.diagnostics.clone();
@@ -592,19 +591,19 @@ fn i_backend_failure() {
     assert_eq!(good.state, BuildState::Succeeded);
     let kept = std::fs::read(project.root.join("out.pdf").as_std_path()).expect("the good PDF");
 
-    // Now a class that fails, which is the closest thing to a forced SILE
-    // error that does not involve corrupting the Scripture.
-    let classes = project.root.join("broken/classes");
-    std::fs::create_dir_all(classes.as_std_path()).expect("class folder");
+    // Now a template that fails, which is the closest thing to a forced
+    // backend error that does not involve corrupting the Scripture.
+    let broken = project.root.join("broken");
+    std::fs::create_dir_all(broken.as_std_path()).expect("template folder");
     std::fs::write(
-        classes.join("biblecompose.lua").as_std_path(),
-        "SU.error(\"a forced backend failure\")\n",
+        broken.join("biblecompose.typ").as_std_path(),
+        "#panic(\"a forced backend failure\")\n",
     )
-    .expect("write the class");
+    .expect("write the template");
 
     let opened = project::open(&project.root);
     let mut request = BuildRequest::new(project.root.clone(), project.root.join("out.pdf"));
-    request.sile_path = vec![project.root.join("broken")];
+    request.template_dirs = vec![broken];
     request.settings = opened.settings.clone();
     request.styles = opened.styles.clone();
 

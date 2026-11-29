@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 
 use biblecompose_config::style::PROPERTIES;
 use biblecompose_config::{ResolvedStyles, Settings};
-use biblecompose_sile::StyleRule;
+use biblecompose_typst::StyleRule;
 
 /// The `-O key=value` pairs for one build, in a fixed order.
 ///
@@ -98,22 +98,9 @@ pub fn class_options_with(
     put("foliorules", flag(*s.page.folio_rules));
     put("notelinespacing", s.page.note_line_spacing.to_sile());
 
-    // Typography.
-    // **Not quoted**, unlike the path below it. A family name is handed to
-    // fontconfig, where a comma already means "or this one instead", so it is
-    // not a place a publisher's arbitrary text ends up — and the contract that
-    // it crosses as written is asserted.
+    // Typography. The family, never a file: the backend scans the project's
+    // `assets/fonts/` itself and finds a face by its family and weight.
     put("fontfamily", s.typography.font_family.to_string());
-    put(
-        "fontfile",
-        match body_font {
-            Some(font) if font.from_project => quoted(font.path.as_str()),
-            // A system font is named, so the backend picks the face for the
-            // weight and style each run asks for rather than being pinned to
-            // the one file this check happened to read.
-            _ => String::new(),
-        },
-    );
     put("fontsize", s.typography.font_size.to_sile());
     put("opticalsize", s.typography.optical_size.to_string());
     // Which fonts can take an optical size: the body font's here, and the
@@ -253,9 +240,9 @@ pub fn class_options_with(
 /// Emission rather than a class option, which every other "what appears"
 /// setting is — see [`Hidden`] for the measurement that decided it.
 ///
-/// [`Hidden`]: biblecompose_sile::Hidden
-pub fn hidden(s: &Settings) -> biblecompose_sile::Hidden {
-    biblecompose_sile::Hidden {
+/// [`Hidden`]: biblecompose_typst::Hidden
+pub fn hidden(s: &Settings) -> biblecompose_typst::Hidden {
+    biblecompose_typst::Hidden {
         book_introductions: !*s.contents.show_book_introductions,
         introductory_outlines: !*s.contents.show_introductory_outlines,
         section_headings: !*s.contents.show_section_headings,

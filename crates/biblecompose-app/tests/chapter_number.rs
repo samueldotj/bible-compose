@@ -174,7 +174,6 @@ fn built_from(usfm: &str, columns: usize, page: &str, styles: &str, contents: &s
             .collect::<Vec<_>>()
     );
     let mut request = BuildRequest::new(root.clone(), root.join("out.pdf"));
-    request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
     request.settings = opened.settings.clone();
     request.styles = opened.styles.clone();
     request.prior = opened.diagnostics.clone();
@@ -655,7 +654,6 @@ fn two_books(columns: usize, contents: &str) -> (usize, usize, Vec<usize>) {
     .expect("the settings");
     let opened = project::open(&root);
     let mut request = BuildRequest::new(root.clone(), root.join("out.pdf"));
-    request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
     request.settings = opened.settings.clone();
     request.styles = opened.styles.clone();
     let (mut reporter, _events) = BuildReporter::new();

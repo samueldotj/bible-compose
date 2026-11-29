@@ -73,7 +73,6 @@ pub fn typeset(fixture: &str, overrides: &str) -> (tempfile::TempDir, Vec<Line>)
     biblecompose_testkit::place_fixture_assets(&root);
 
     let mut request = BuildRequest::new(root.clone(), root.join("out.pdf"));
-    request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
     request.settings = settings(overrides);
     request.styles = cascade::resolve(None, false).0;
 
@@ -105,7 +104,6 @@ pub fn raw_pdf(fixture: &str, overrides: &str) -> (tempfile::TempDir, Vec<u8>) {
     biblecompose_testkit::place_fixture_assets(&root);
 
     let mut request = BuildRequest::new(root.clone(), root.join("out.pdf"));
-    request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
     request.settings = settings(overrides);
     request.styles = cascade::resolve(None, false).0;
 
@@ -161,7 +159,6 @@ pub fn attempt_styled(
     }
 
     let mut request = BuildRequest::new(root.clone(), root.join("out.pdf"));
-    request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
     request.settings = settings(overrides);
     request.styles = if styles.is_empty() {
         cascade::resolve(None, false).0

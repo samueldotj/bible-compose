@@ -607,7 +607,7 @@ unknown.
 
 ### The typesetter failed
 
-Messages beginning `SILE-` come from the typesetter. Most of them are defects
+Messages beginning `TYPESET-` come from the typesetter. Most of them are defects
 in BibleCompose rather than in your Scripture, and the message says which — if
 it says to report it, please do, with the backend log. Every build writes one,
 and the **Open folder** button's tooltip says where it is.

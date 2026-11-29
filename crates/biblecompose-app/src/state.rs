@@ -29,7 +29,7 @@ pub enum BuildState {
     Validating,
     /// "generating" in GUI-006's wording.
     Emitting,
-    /// "running SILE".
+    /// "typesetting" (GUI-006 says "running SILE", from when SILE was the only backend).
     Typesetting,
     Publishing,
     Succeeded,
@@ -57,7 +57,7 @@ impl BuildState {
             BuildState::Blocked => "blocked",
             BuildState::Validating => "validating",
             BuildState::Emitting => "generating",
-            BuildState::Typesetting => "running SILE",
+            BuildState::Typesetting => "typesetting",
             BuildState::Publishing => "publishing",
             BuildState::Succeeded => "completed",
             BuildState::Failed => "failed",

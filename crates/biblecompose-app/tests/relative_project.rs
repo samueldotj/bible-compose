@@ -55,7 +55,6 @@ fn a_project_named_relatively_builds() {
 
     let relative = Utf8PathBuf::from(name);
     let mut request = BuildRequest::new(relative.clone(), relative.join("out.pdf"));
-    request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
     request.settings = opened.settings.clone();
     request.styles = opened.styles.clone();
 

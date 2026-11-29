@@ -79,9 +79,10 @@ enum Command {
         /// Project root — relative asset paths resolve against it.
         #[arg(long, default_value = ".")]
         project: Utf8PathBuf,
-        /// Directories the backend resolves classes from.
-        #[arg(long = "sile-path")]
-        sile_path: Vec<Utf8PathBuf>,
+        /// Directories searched for a `biblecompose.typ` to use in place of
+        /// the built-in template.
+        #[arg(long = "template-dir")]
+        template_dir: Vec<Utf8PathBuf>,
         /// Retain the generated XML and the build directory (BLD-008).
         #[arg(long)]
         keep_intermediates: bool,
@@ -394,7 +395,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             fixture,
             output,
             project,
-            sile_path,
+            template_dir,
             keep_intermediates,
             events,
         } => {
@@ -418,7 +419,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             let keep = keep_intermediates || *settings.output.keep_intermediates;
 
             let mut request = BuildRequest::new(project, output)
-                .with_sile_path(sile_path)
+                .with_template_dirs(template_dir)
                 .keeping_intermediates(keep)
                 .with_settings(settings)
                 .with_styles(opened.styles.clone());

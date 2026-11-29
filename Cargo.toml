@@ -14,8 +14,8 @@ biblecompose-config = { path = "crates/biblecompose-config" }
 biblecompose-diagnostics = { path = "crates/biblecompose-diagnostics" }
 biblecompose-project = { path = "crates/biblecompose-project" }
 biblecompose-scripture = { path = "crates/biblecompose-scripture" }
-biblecompose-sile = { path = "crates/biblecompose-sile" }
 biblecompose-testkit = { path = "crates/biblecompose-testkit" }
+biblecompose-typst = { path = "crates/biblecompose-typst" }
 
 # Emission uses quick-xml's writer rather than string formatting, because
 # ADR-002's guarantee is that escaping is the serializer's job and not ours.
@@ -75,3 +75,9 @@ result_large_err = "allow"
 lto = true
 codegen-units = 1
 strip = true
+
+# Typst lays out a whole book in the test suite; unoptimised it is ten times
+# slower, which turns a 1 s build into a 10 s one per test. Dependencies only:
+# the workspace's own crates still build with debug info and checks.
+[profile.dev.package."*"]
+opt-level = 2

@@ -3,80 +3,34 @@
 How a version of BibleCompose becomes three installers, and what a person has
 to supply that a repository cannot.
 
-Related: [ADR-006](adr/006-single-binary.md) · [ROADMAP](ROADMAP.md) ·
-[spike/S1-NOTES](../spike/S1-NOTES.md)
+Related: [ADR-009](adr/009-typst-replaces-sile.md) · [ROADMAP](ROADMAP.md)
 
 ---
 
 ## What ships
 
-**One executable per platform**, with the typesetter inside it. SILE,
-HarfBuzz, fontconfig, ICU, libtexpdf and the Lua rock tree are unpacked to a
-cache directory on first run and re-executed as a child process, which is
-[ADR-006](adr/006-single-binary.md) option C. The process boundary is kept, so
-cancellation still kills a process tree and a backend crash is still isolated.
+**One executable per platform**, with the typesetter inside it. Typst is
+linked in as a library and the template is compiled in
+([ADR-009](adr/009-typst-replaces-sile.md)); the shipped fonts are compiled in
+too and unpacked once into the user's cache folder. Nothing else is unpacked
+and nothing has to be installed beside it.
 
 | | |
 |---|---|
-| Windows | `.msi` and `.exe` (NSIS), 29 MB and 19 MB |
+| Windows | `.msi` and `.exe` (NSIS) |
 | macOS | `.dmg` and `.app` |
 | Linux | `.deb` and `.AppImage` |
 
-The `.deb` declares no dependencies, and that is deliberate: the runtime
-travels inside the executable, so a package that named SILE would be naming
-something it does not use.
+The `.deb` declares no dependencies beyond the window's own: the typesetter is
+pure Rust and links no system typesetting libraries.
 
 ## The one thing to check
 
-**`.github/workflows/release.yml` ends every job by building a PDF**, not by
-compiling successfully. A binary that links and cannot set a page is exactly
-what a packaging mistake produces — a shared library that did not get copied, a
-Lua module the stage missed, a class shadowed by a stale one — and none of
-those fail a build.
-
-The smoke test runs with `BIBLECOMPOSE_SILE`, `BIBLECOMPOSE_SILE_PATH` and
-`BIBLECOMPOSE_SILE_BUNDLE` removed from the environment, so what produces the
-PDF is the artefact and nothing else on the machine.
-
-## Staging
-
-`scripts/stage-backend.mjs` turns a built runtime into what gets embedded. It
-is one script for three platforms because the thing that has to be identical
-across three build recipes is what gets *removed*:
-
-* **`luasec` and `luasocket`.** They arrive with SILE's standard rock set and
-  nothing here opens a connection ([spike F-16](../spike/NOTES.md)). NFR-004
-  says a build needs no network; the strongest form of that is a runtime with
-  no socket code in it, which is a claim a person can check with `ls`. A bundle
-  that has them anyway is **refused at start-up** rather than warned about.
-* **The fontconfig cache.** 2.9 MB of the build machine's font list.
-* And it copies this repository's own class *in*, over whatever the runtime
-  brought — SILE resolves its class from its own tree, and a stale one shadowed
-  the repository's for six weeks of this project's history.
-
-### Three ways the Lua dependency hides
-
-All three platforms failed their first real run, and all three for the same
-reason wearing a different hat. Worth writing down, because the messages name
-neither the variable nor the cause.
-
-| | |
-|---|---|
-| macOS | `configure: error: cannot find Lua includes`. Homebrew's `luajit` is keg-only, so it is off the default pkg-config path. Sounds like a missing package; is a missing path. |
-| Windows | `cannot find LuaJIT using pkg-config: pkg-config has not been configured to support cross-compilation`. The Rust half asks through the `pkg-config` crate, which refuses to answer while cross-compiling unless `PKG_CONFIG_ALLOW_CROSS=1`. The C half was already configured and says nothing. |
-| Linux | Built cleanly and failed at staging: `make install` lays out a prefix tree — `bin/sile`, `share/sile/` — where the Windows cross-build lands flat. `stage-backend.mjs` flattens the first into the second. |
-
-### What the Linux smoke test cannot see
-
-The executable carries SILE. It does **not** carry the system libraries SILE
-linked against — HarfBuzz, fontconfig, ICU — and the runner that builds is the
-runner that runs, so the smoke test passes whether or not a machine without
-them would.
-
-So "a fresh machine with no SILE installed builds a PDF" is proved on Windows,
-where the DLLs are cross-built and travel in the bundle, and is **not yet
-proved on Linux**. Answering it properly means either static linking or
-carrying the shared objects, and either is a decision rather than a patch.
+**`.github/workflows/release.yml` ends every CLI job by building a PDF**, not
+by compiling successfully. A binary that links and cannot set a page is what
+a packaging mistake produces, and none of those fail a build. The three
+executables are built natively, one per platform, with plain
+`cargo build --release`.
 
 ## Signing
 
@@ -231,9 +185,6 @@ still work" is a question that can be asked without publishing an answer.
 | `.sig`, `.app.tar.gz`, `latest.json` | What "Check for updates" reads and installs, when the release was signed for it |
 | `SHA256SUMS` | Every file above |
 
-The staged runtimes are intermediates and are kept for a day, not released:
-they are 79 MB apiece and only the installer jobs want them.
-
 The executables are named for their platform and architecture rather than
 `biblecompose`, because Linux's and macOS's are otherwise the same filename —
 which nothing notices until they are on one page together. The architecture is
@@ -242,17 +193,10 @@ runner's shape is not a constant.
 
 ## Building an installer locally
 
-Needs a runtime to stage. On a machine where the application has already run
-once, the unpacked one is under the cache directory:
-
 ```bash
-node scripts/stage-backend.mjs <runtime> stage
 node scripts/stage-editor.mjs ../easy-usfm
-BIBLECOMPOSE_SILE_BUNDLE="$PWD/stage" npx tauri build --features embedded-sile
+npx tauri build
 ```
-
-Without `--features embedded-sile` the window is a shell that expects to find
-SILE on the machine, which is right for development and wrong for a publisher.
 
 **The editor is staged, not built in by a feature** ([ADR-007](adr/007-editor-in-process.md)).
 easy-usfm runs as a window of this application: its native half is the

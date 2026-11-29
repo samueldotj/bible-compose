@@ -75,7 +75,6 @@ fn run(keep: bool) -> (tempfile::TempDir, Utf8PathBuf) {
     let root = Utf8PathBuf::from_path_buf(guard.path().to_path_buf()).expect("UTF-8 temp path");
 
     let mut request = BuildRequest::new(root.clone(), root.join("out.pdf"));
-    request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
     request.settings = settings("");
     request.styles = cascade::resolve(None, false).0;
     request.keep_intermediates = keep;

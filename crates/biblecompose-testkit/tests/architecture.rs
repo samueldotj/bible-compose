@@ -56,13 +56,18 @@ fn bible_deps(value: &toml::Value, table: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// ADR-004: "biblecompose-sile is not a dependency of anything except
+/// The backend crate (ADR-009).
+const BACKENDS: [&str; 1] = ["biblecompose-typst"];
+
+/// ADR-004: the backend crate "is not a dependency of anything except
 /// biblecompose-app."
 #[test]
 fn only_the_app_depends_on_the_backend() {
     let offenders: Vec<&str> = manifests()
         .iter()
-        .filter(|m| m.name != "biblecompose-app" && m.deps.iter().any(|d| d == "biblecompose-sile"))
+        .filter(|m| {
+            m.name != "biblecompose-app" && m.deps.iter().any(|d| BACKENDS.contains(&d.as_str()))
+        })
         .map(|m| m.name.as_str())
         .map(str::to_owned)
         .collect::<Vec<String>>()
@@ -73,7 +78,7 @@ fn only_the_app_depends_on_the_backend() {
 
     assert!(
         offenders.is_empty(),
-        "ADR-004: only biblecompose-app may depend on biblecompose-sile, but {offenders:?} do.\n\
+        "ADR-004: only biblecompose-app may depend on a backend crate, but {offenders:?} do.\n\
          If a crate needs typesetting, it needs to ask the app for it."
     );
 }
@@ -87,9 +92,10 @@ fn the_testkit_does_not_depend_on_the_backend() {
         .find(|m| m.name == "biblecompose-testkit")
         .expect("the test kit exists");
     assert!(
-        !tk.deps.contains(&"biblecompose-sile".to_owned())
-            && !tk.dev_deps.contains(&"biblecompose-sile".to_owned()),
-        "biblecompose-testkit must not depend on biblecompose-sile, in either table"
+        BACKENDS.iter().all(|b| {
+            !tk.deps.contains(&(*b).to_owned()) && !tk.dev_deps.contains(&(*b).to_owned())
+        }),
+        "biblecompose-testkit must not depend on a backend crate, in either table"
     );
 }
 
@@ -138,9 +144,9 @@ fn the_workspace_is_the_eight_crates_plus_the_test_kit() {
         "biblecompose-diagnostics",
         "biblecompose-project",
         "biblecompose-scripture",
-        "biblecompose-sile",
         "biblecompose-tauri",
         "biblecompose-testkit",
+        "biblecompose-typst",
     ];
     assert_eq!(
         names,
@@ -247,7 +253,7 @@ fn the_emission_path_uses_ordered_maps_only() {
     let on_path = [
         "biblecompose-scripture",
         "biblecompose-config",
-        "biblecompose-sile",
+        "biblecompose-typst",
     ];
 
     let mut offenders = Vec::new();

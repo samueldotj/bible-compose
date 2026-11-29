@@ -43,3 +43,6 @@ dist/
 
 # The editor's interface, staged from easy-usfm by scripts/stage-editor.mjs (ADR-007)
 public/editor/
+
+# Side-by-side SILE/Typst comparison PDFs from the switch (ADR-009); local only.
+/compare/

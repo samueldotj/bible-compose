@@ -7,18 +7,14 @@ license.workspace = true
 repository.workspace = true
 description = "Build orchestration, state machine, cancellation, project session."
 
-# The only crate permitted to depend on biblecompose-sile (ADR-004).
-[features]
-# Pass-through for ADR-006 option C. Declared here so a release
-# build turns it on once, at the top, rather than crate by crate.
-embedded-sile = ["biblecompose-sile/embedded-sile"]
+# The only crate permitted to depend on biblecompose-typst (ADR-004).
 
 [dependencies]
 biblecompose-config.workspace = true
 biblecompose-diagnostics.workspace = true
 biblecompose-project.workspace = true
 biblecompose-scripture.workspace = true
-biblecompose-sile.workspace = true
+biblecompose-typst.workspace = true
 camino.workspace = true
 fontdb.workspace = true
 ttf-parser.workspace = true

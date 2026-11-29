@@ -310,7 +310,7 @@ fn the_picker_says_which_fonts_can_set_the_scripture() {
     // with Latin — a count, not a guess at one.
     let tamil_letters = characters
         .iter()
-        .filter(|c| ('\u{0B80}'..='\u{0BFF}').contains(c))
+        .filter(|c| ('\u{0B80}'..='\u{0BFF}').contains(*c))
         .count();
     assert!(tamil_letters > 30, "a real Tamil book: {tamil_letters}");
     assert_eq!(

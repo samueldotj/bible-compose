@@ -149,7 +149,7 @@ fn a_style_value_cannot_carry_syntax() {
     // can come is an alignment or a unit — both are validated. What this
     // asserts is the property the *emitter* provides regardless: whatever a
     // rule holds, it lands as an attribute value.
-    let rules = vec![biblecompose_sile::StyleRule {
+    let rules = vec![biblecompose_typst::StyleRule {
         selector: "chapter".to_owned(),
         properties: vec![(
             "font_size".to_owned(),
@@ -157,7 +157,7 @@ fn a_style_value_cannot_carry_syntax() {
         )],
     }];
 
-    let xml = biblecompose_sile::emit(&fixtures::john_1_1_5(), &rules).xml;
+    let xml = biblecompose_typst::emit(&fixtures::john_1_1_5(), &rules).xml;
     assert!(!xml.contains("<script>"), "{xml}");
     assert!(xml.contains("&quot;"), "the quotes are escaped: {xml}");
 }

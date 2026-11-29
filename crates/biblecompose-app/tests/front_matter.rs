@@ -59,7 +59,6 @@ fn build(
             .collect::<Vec<_>>()
     );
     let mut request = biblecompose_app::BuildRequest::new(root.clone(), root.join("out.pdf"));
-    request.sile_path = vec![biblecompose_testkit::repo_root().join("sile")];
     request.settings = opened.settings.clone();
     request.styles = opened.styles.clone();
     request.prior = opened.diagnostics.clone();

@@ -1523,28 +1523,6 @@ fn body_font_to_keep(
     }
 }
 
-/// The source tree's own class directory, in a debug build that has one.
-///
-/// A release build typesets with the class bundled beside its own SILE, which
-/// is the class of the same release. A debug build run from the source tree
-/// usually has no bundle, and finds a SILE elsewhere — on the `PATH`, or the
-/// runtime an installed release unpacked — whose class is that release's, not
-/// this tree's. A class option added since is then refused as undeclared
-/// (SILE-006) though nothing is wrong with the project. The tree's `sile/`
-/// directory goes on the class path, last, so it outranks the one beside the
-/// executable: the same arrangement the tests use.
-fn source_class_dirs() -> Vec<Utf8PathBuf> {
-    if !cfg!(debug_assertions) {
-        return Vec::new();
-    }
-    let dir = Utf8PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sile");
-    if dir.join("classes/biblecompose.lua").exists() {
-        vec![dir]
-    } else {
-        Vec::new()
-    }
-}
-
 /// Every key in the project's settings and style sheet that this release
 /// cannot use, in file order: the settings first.
 ///
@@ -1764,8 +1742,7 @@ fn start_build(
         let mut request = BuildRequest::new(root, opened.output())
             .keeping_intermediates(*opened.settings.output.keep_intermediates)
             .with_settings(opened.settings.clone())
-            .with_styles(opened.styles.clone())
-            .with_sile_path(source_class_dirs());
+            .with_styles(opened.styles.clone());
         // Handed to the build rather than only announced, so a project that
         // cannot be opened cannot be built (SRS §16.2 scenario H).
         request.prior = opened.diagnostics.clone();

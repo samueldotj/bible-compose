@@ -272,10 +272,10 @@ jobs:
       - name: build the installers
         shell: bash
         run: |
-          # The editor staged, or no build: a missing editor page is not an
+          # The editor staged, or no build: a missing editor module is not an
           # error to Vite, so an installer without one builds, installs and
-          # runs, and fails only when used.
-          [ -f public/editor/index.html ] || { echo "::error::no editor staged in public/editor"; exit 1; }
+          # runs, and fails only when a book is opened (ADR-010).
+          [ -f public/editor/easy-usfm.js ] || { echo "::error::no editor staged in public/editor"; exit 1; }
 
           # **An empty variable is not an absent one, and the bundler cannot
           # tell.** The signing secrets are lifted to the job's environment so

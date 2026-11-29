@@ -365,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "biblecompose-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "biblecompose-config",
  "biblecompose-diagnostics",
@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "biblecompose-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "biblecompose-app",
  "biblecompose-config",
@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "biblecompose-config"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "biblecompose-diagnostics",
  "biblecompose-scripture",
@@ -411,7 +411,7 @@ dependencies = [
 
 [[package]]
 name = "biblecompose-diagnostics"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "camino",
  "serde",
@@ -419,7 +419,7 @@ dependencies = [
 
 [[package]]
 name = "biblecompose-project"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "biblecompose-diagnostics",
  "biblecompose-scripture",
@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "biblecompose-scripture"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "biblecompose-diagnostics",
  "camino",
@@ -440,7 +440,7 @@ dependencies = [
 
 [[package]]
 name = "biblecompose-tauri"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "biblecompose-app",
  "biblecompose-config",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "biblecompose-testkit"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "biblecompose-diagnostics",
  "biblecompose-scripture",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "biblecompose-typst"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "biblecompose-diagnostics",
  "biblecompose-scripture",

@@ -2,7 +2,7 @@
 
 Notable changes, newest first. Versions follow [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 0.7.0
 
 * **A menu bar.** File, Edit, View and Help: open, create and reopen
   projects, generate and open the PDF, find a setting, the window's theme and

@@ -53,7 +53,6 @@ export interface Chrome {
   readonly recentNote: string;
   readonly noLongerThere: string;
   readonly open: string;
-  readonly contract: string;
   // Check for updates (ADR-008).
   readonly checkForUpdates: string;
   readonly checkingForUpdates: string;
@@ -664,7 +663,6 @@ export const EN: Catalogue = {
     recentNote: "Projects you open appear here. Removing one leaves the folder untouched.",
     noLongerThere: "no longer there",
     open: "Open",
-    contract: "contract",
     checkForUpdates: "Check for updates",
     checkingForUpdates: "Checking for updates…",
     upToDate: "This is the latest version.",

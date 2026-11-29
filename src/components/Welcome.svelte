@@ -50,7 +50,7 @@
     </ol>
     {#if session.versions}
       <p class="mono versions">
-        biblecompose {session.versions.app} · {t("contract")} {session.versions.contract}
+        {session.versions.app}
       </p>
     {/if}
     <!-- ADR-008: asked only from here, and only when clicked. -->

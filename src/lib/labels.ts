@@ -254,7 +254,7 @@ export interface Tab {
   /** The English title, translatable through `word()` by `tab:<id>`. */
   readonly title: string;
   /** The rail section it sits under. */
-  readonly nav: "publication" | "text" | "page" | "type" | "output";
+  readonly nav: "publication" | "text" | "page" | "styles" | "output";
   readonly canvas: Canvas;
   readonly settingGroups: readonly string[];
   readonly example?: ExampleTab;
@@ -306,7 +306,7 @@ export const TABS: readonly Tab[] = [
   { id: "headers", title: "Headers & footers", nav: "page", canvas: "spread", settingGroups: [], headers: true },
   { id: "rules", title: "Rules & frame", nav: "page", canvas: "spread", settingGroups: ["rules"] },
   { id: "figures", title: "Figures", nav: "page", canvas: "spread", settingGroups: ["figures"] },
-  { id: "styles", title: "Styles", nav: "type", canvas: "spread", settingGroups: [], styles: true },
+  { id: "styles", title: "Styles", nav: "styles", canvas: "spread", settingGroups: [], styles: true },
   { id: "metadata", title: "PDF metadata", nav: "output", canvas: "spread", settingGroups: ["metadata"] },
   {
     id: "cover",
@@ -319,12 +319,17 @@ export const TABS: readonly Tab[] = [
   { id: "build", title: "Build", nav: "output", canvas: "build", settingGroups: [] },
 ];
 
-/** The rail's sections, in order, each with its English title. */
-export const NAV: readonly { id: Tab["nav"]; title: string }[] = [
+/**
+ * The rail's sections, in order, each with its English title.
+ *
+ * Styles is headless: it is one entry, so a heading over it would only say
+ * its name twice. It sits where a heading would, and unfolds its own list.
+ */
+export const NAV: readonly { id: Tab["nav"]; title: string; headless?: boolean }[] = [
   { id: "publication", title: "Publication" },
   { id: "text", title: "Text" },
   { id: "page", title: "Page" },
-  { id: "type", title: "Type" },
+  { id: "styles", title: "Styles", headless: true },
   { id: "output", title: "Output" },
 ];
 
@@ -342,8 +347,8 @@ export function navTitle(id: Tab["nav"]): string {
       return t("navText");
     case "page":
       return t("navPage");
-    case "type":
-      return t("navType");
+    case "styles":
+      return word("tab:styles", "Styles");
     default:
       return t("navOutput");
   }

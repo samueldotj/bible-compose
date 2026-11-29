@@ -2,7 +2,7 @@
   /**
    * The table of contents down the left: every section of the window,
    * grouped the way a publisher thinks about a book — which Scripture, then
-   * the text, then the page, then the type, then the output.
+   * the text, then the page, then the styles, then the output.
    *
    * Styles unfolds into its own entries when it is open: eight groups of
    * elements and an inspector over all of them are nouns rather than steps,
@@ -16,11 +16,14 @@
 
 <nav class="rail" aria-label={t("settingsRegion")}>
   {#each NAV as group (group.id)}
-    <div class="kicker group">{navTitle(group.id)}</div>
+    {#if !group.headless}
+      <div class="kicker group">{navTitle(group.id)}</div>
+    {/if}
     {#each TABS.filter((x) => x.nav === group.id) as tab (tab.id)}
       <button
         type="button"
         class="entry"
+        class:lead={group.headless}
         class:active={session.pane === tab.id}
         data-search-key={`tab:${tab.id}`}
         aria-current={session.pane === tab.id ? "page" : undefined}
@@ -112,6 +115,10 @@
   }
   .entry:hover {
     background: color-mix(in oklab, var(--acctint) 55%, transparent);
+  }
+  /* A section with no heading keeps the gap a heading would have left. */
+  .entry.lead {
+    margin-block-start: 10px;
   }
   .entry.active {
     background: var(--acctint);

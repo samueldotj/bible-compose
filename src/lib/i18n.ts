@@ -91,7 +91,6 @@ export interface Chrome {
   readonly navPublication: string;
   readonly navText: string;
   readonly navPage: string;
-  readonly navType: string;
   readonly navOutput: string;
   readonly railHint: string;
   readonly closeProject: string;
@@ -700,7 +699,6 @@ export const EN: Catalogue = {
     navPublication: "Publication",
     navText: "Text",
     navPage: "Page",
-    navType: "Type",
     navOutput: "Output",
     railHint: "Click anything on the page to open its setting.",
     closeProject: "Close project",

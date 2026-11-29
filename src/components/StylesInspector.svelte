@@ -14,7 +14,7 @@
   import Segmented from "./ui/Segmented.svelte";
   import SettingRow from "./ui/SettingRow.svelte";
   import Toggle from "./ui/Toggle.svelte";
-  import { GROUPS, STYLE_TABS, subTabTitle } from "../lib/labels";
+  import { GROUPS, STYLE_TABS, navTitle, subTabTitle } from "../lib/labels";
   import { session } from "../lib/session.svelte";
   import { ALIGNMENTS, STYLE_GROUPS, type PropertyRow } from "../lib/styles";
   import type { StyleProperty } from "../lib/services/backend";
@@ -55,7 +55,7 @@
 </script>
 
 <Inspector
-  kicker={`${t("navType")} › ${subTabTitle(sub)}`}
+  kicker={`${navTitle("styles")} › ${subTabTitle(sub)}`}
   title={row ? word(`style:${row.selector}`, row.label) : subTabTitle(sub)}
   description={row ? t("stylesDesc") : sub.inspector ? t("inspectDesc") : locale().help[`subtab:${sub.id}`]}
 >

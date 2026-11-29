@@ -4,6 +4,15 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
 
 ## Unreleased
 
+* **A menu bar.** File, Edit, View and Help: open, create and reopen
+  projects, generate and open the PDF, find a setting, the window's theme and
+  zoom, and checking for updates. While a book is open in the editor its
+  commands join the menu bar: Save and Save As in File, Find and Replace in
+  Edit, Insert and Go to as menus of their own, and the editor's views in
+  View. The editor's own menu bar inside the pane is gone. The shortcuts shown
+  beside the items are the ones that work. While the editor is showing, Ctrl K
+  and the zoom keys are the editor's.
+
 * **A book opens inside the main window.** Double-clicking a book, or its
   pencil, opens it in easy-usfm in the centre of the window, in place of the
   book list, with the inspector still beside it. There is no second window. A

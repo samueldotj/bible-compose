@@ -23,16 +23,31 @@ import { backend } from "./services/backend";
 /** Where the editor's module is served, inside this application's assets. */
 export const EDITOR_MODULE = "/editor/easy-usfm.js";
 
+/** One of the editor's commands, as its menu would show it. */
+export interface EditorCommand {
+  id: string;
+  /** File, Edit, Insert, Go to, View or Help. */
+  category: string;
+  label: string;
+  /** As the palette writes it: `Ctrl Shift S`. */
+  keys?: string;
+}
+
 /** What `mountEditor` returns (easy-usfm `src/embed.ts`). */
 interface EditorHandle {
   close(): Promise<boolean>;
+  commands(): EditorCommand[];
+  run(id: string): Promise<void>;
 }
 
 /** The module's surface, as much of it as this uses. */
 interface EditorModule {
   mountEditor(
     host: HTMLElement,
-    options: { onstate?: (state: { title: string; dirty: boolean }) => void },
+    options: {
+      onstate?: (state: { title: string; dirty: boolean }) => void;
+      hostMenu?: boolean;
+    },
   ): Promise<EditorHandle>;
 }
 
@@ -45,6 +60,8 @@ class BookEditor {
   dirty = $state(false);
   /** Why the editor could not be shown, if it could not. */
   failure = $state<string | null>(null);
+  /** What the editor offers, for the menu bar (`appMenu.svelte.ts`). */
+  commands = $state<readonly EditorCommand[]>([]);
 
   #handle: EditorHandle | null = null;
   #mounting: Promise<void> | null = null;
@@ -87,12 +104,22 @@ class BookEditor {
             this.title = state.title;
             this.dirty = state.dirty;
           },
+          // The window's menu bar carries the editor's commands, so its own
+          // in-page menu and shortcuts stand down.
+          hostMenu: true,
         });
+        this.commands = this.#handle.commands();
       } catch (e: unknown) {
         this.failure = e instanceof Error ? e.message : String(e);
       }
     })();
     return this.#mounting;
+  }
+
+  /** Run one of the editor's commands, from the menu bar. */
+  async run(id: string): Promise<void> {
+    await this.#mounting;
+    await this.#handle?.run(id);
   }
 
   /**
@@ -119,6 +146,7 @@ class BookEditor {
     this.title = "";
     this.dirty = false;
     this.failure = null;
+    this.commands = [];
     this.#mounting = null;
     return true;
   }

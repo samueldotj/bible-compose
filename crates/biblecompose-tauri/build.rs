@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "close_preview",
     "open_in_editor",
     "close_editor",
+    "set_app_menu",
     "open_url",
     "presets",
     "head_fields",

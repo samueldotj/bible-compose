@@ -89,47 +89,22 @@ export function resetZoom(): void {
 }
 
 /**
- * The shortcuts every browser teaches: Ctrl (or Cmd) with `+`, `-` and `0`,
- * and Ctrl with the mouse wheel. Installed once on the window; returns the
- * function that takes them off again.
+ * Ctrl (or Cmd) with the mouse wheel zooms the window, as every browser
+ * teaches. Ctrl with `+`, `-` and `0` are the menu bar's accelerators now.
+ * Installed once on the window; returns the function that takes it off again.
  */
 export function installViewShortcuts(): () => void {
-  const onkeydown = (event: KeyboardEvent) => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-    // Inside the editor these are the editor's own zoom (ADR-010).
-    if (fromEditor(event)) return;
-    switch (event.key) {
-      case "+":
-      case "=":
-      case "Add":
-        event.preventDefault();
-        zoomIn();
-        break;
-      case "-":
-      case "_":
-      case "Subtract":
-        event.preventDefault();
-        zoomOut();
-        break;
-      case "0":
-        event.preventDefault();
-        resetZoom();
-        break;
-      default:
-        break;
-    }
-  };
+  // The keys (Ctrl +, Ctrl −, Ctrl 0) are the menu bar's accelerators, under
+  // View › Window Zoom; the wheel has no menu item, so it stays here.
   const onwheel = (event: WheelEvent) => {
     if (!event.ctrlKey || fromEditor(event)) return;
     event.preventDefault();
     if (event.deltaY < 0) zoomIn();
     else if (event.deltaY > 0) zoomOut();
   };
-  window.addEventListener("keydown", onkeydown);
   // Not passive: a wheel the page zooms with must not also scroll it.
   window.addEventListener("wheel", onwheel, { passive: false });
   return () => {
-    window.removeEventListener("keydown", onkeydown);
     window.removeEventListener("wheel", onwheel);
   };
 }

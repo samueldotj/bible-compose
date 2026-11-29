@@ -101,6 +101,33 @@ export interface Chrome {
   readonly editorUnsaved: string;
   readonly editorFailed: string;
 
+  // The menu bar (`appMenu.svelte.ts`). `&` marks the access key.
+  readonly menuFile: string;
+  readonly menuEdit: string;
+  readonly menuInsert: string;
+  readonly menuGo: string;
+  readonly menuView: string;
+  readonly menuHelp: string;
+  readonly menuOpenProject: string;
+  readonly menuNewProject: string;
+  readonly menuOpenRecent: string;
+  readonly menuNoRecent: string;
+  readonly menuGenerate: string;
+  readonly menuOpenPdf: string;
+  readonly menuShowFolder: string;
+  readonly menuCloseBook: string;
+  readonly menuCloseProject: string;
+  readonly menuFindSetting: string;
+  readonly menuWindowTheme: string;
+  readonly menuThemeSystem: string;
+  readonly menuThemeLight: string;
+  readonly menuThemeDark: string;
+  readonly menuWindowZoom: string;
+  readonly menuZoomIn: string;
+  readonly menuZoomOut: string;
+  readonly menuZoomReset: string;
+  readonly menuCheckUpdates: string;
+
   // The proof spread and its toolbar.
   readonly spreadView: string;
   readonly pageView: string;
@@ -712,6 +739,31 @@ export const EN: Catalogue = {
     closeEditor: "Close",
     editorUnsaved: "Unsaved",
     editorFailed: "The editor could not be opened.",
+    menuFile: "&File",
+    menuEdit: "&Edit",
+    menuInsert: "&Insert",
+    menuGo: "&Go to",
+    menuView: "&View",
+    menuHelp: "&Help",
+    menuOpenProject: "&Open Project…",
+    menuNewProject: "&New Project…",
+    menuOpenRecent: "Open &Recent",
+    menuNoRecent: "No recent projects",
+    menuGenerate: "&Generate PDF",
+    menuOpenPdf: "Open &PDF",
+    menuShowFolder: "Show Project &Folder",
+    menuCloseBook: "Close &Book",
+    menuCloseProject: "&Close Project",
+    menuFindSetting: "Find a &Setting…",
+    menuWindowTheme: "Window &Theme",
+    menuThemeSystem: "&System",
+    menuThemeLight: "&Light",
+    menuThemeDark: "&Dark",
+    menuWindowZoom: "Window &Zoom",
+    menuZoomIn: "Zoom &In",
+    menuZoomOut: "Zoom &Out",
+    menuZoomReset: "&Actual Size",
+    menuCheckUpdates: "Check for &Updates…",
 
     spreadView: "Spread",
     pageView: "Page",

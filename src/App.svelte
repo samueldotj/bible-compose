@@ -37,7 +37,9 @@
   import { shownStyle, ui } from "./lib/ui.svelte";
   import { phrases, t } from "./lib/i18n";
   import EditorPane from "./components/EditorPane.svelte";
-  import { bookEditor, fromEditor } from "./lib/editor.svelte";
+  import { bookEditor } from "./lib/editor.svelte";
+  import { describeMenu, runMenu } from "./lib/appMenu.svelte";
+  import { once, pressed, shortcuts } from "./lib/shortcuts";
   import { backend } from "./lib/services/backend";
 
   // The theme and zoom this person keeps, and the keys that change them.
@@ -51,6 +53,58 @@
   $effect(() => {
     void session.start();
     return () => session.stop();
+  });
+
+  // The menu bar, rebuilt whenever what it holds changes — and only then,
+  // because a rebuild is a native call and most changes to the window are not
+  // about the menu.
+  let shownMenu = "";
+  $effect(() => {
+    const menus = describeMenu();
+    const json = JSON.stringify(menus);
+    if (json === shownMenu) return;
+    shownMenu = json;
+    void backend()
+      .setAppMenu(menus)
+      .catch(() => {
+        // A menu that could not be built leaves the last one up; nothing the
+        // window needs depends on it.
+        shownMenu = "";
+      });
+  });
+  // The menu's shortcuts, read from the page (`lib/shortcuts.ts`): on Windows
+  // a native menu's accelerators do not fire while the webview has the
+  // keyboard. Capture, so a key meant for a menu command reaches it before the
+  // editor's text field takes it as typing.
+  $effect(() => {
+    const onkeydown = (event: KeyboardEvent) => {
+      const keys = pressed(event);
+      if (!keys) return;
+      const id = shortcuts(describeMenu()).get(keys);
+      if (!id) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (once(id)) void runMenu(id);
+    };
+    window.addEventListener("keydown", onkeydown, true);
+    return () => window.removeEventListener("keydown", onkeydown, true);
+  });
+
+  $effect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void backend()
+      .onAppMenu((id) => {
+        if (once(id)) void runMenu(id);
+      })
+      .then((unlisten) => {
+        if (gone) unlisten();
+        else stop = unlisten;
+      });
+    return () => {
+      gone = true;
+      stop?.();
+    };
   });
 
   // **Closing the window does not discard what is being edited** (ADR-010).
@@ -76,19 +130,10 @@
   const tab = $derived(TABS.find((x) => x.id === session.pane) ?? TABS[0]!);
   const inspecting = $derived(tab.styles && session.stylePane === "inspect");
 
-  /** Ctrl K opens the palette from anywhere, once there is something to search. */
-  function onkeydown(event: KeyboardEvent): void {
-    // Inside the editor, Ctrl K is easy-usfm's own palette.
-    if (fromEditor(event)) return;
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
-      if (!session.project) return;
-      event.preventDefault();
-      ui.palette = !ui.palette;
-    }
-  }
+  // Ctrl K, the zoom keys and the editor's shortcuts are the menu bar's
+  // accelerators (`appMenu.svelte.ts`): one place a key is bound, so the key a
+  // menu shows beside an item is the one that runs, and nothing runs twice.
 </script>
-
-<svelte:window {onkeydown} />
 
 <div class="app" class:narrow={tab.narrow}>
   <TopBar />

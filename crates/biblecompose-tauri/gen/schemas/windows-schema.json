@@ -531,6 +531,12 @@
           "markdownDescription": "Enables the reset_style command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_app_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-app-menu",
+          "markdownDescription": "Enables the set_app_menu command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_setting command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-setting",
@@ -739,6 +745,12 @@
           "type": "string",
           "const": "deny-reset-style",
           "markdownDescription": "Denies the reset_style command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_app_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-app-menu",
+          "markdownDescription": "Denies the set_app_menu command without any pre-configured scope."
         },
         {
           "description": "Denies the set_setting command without any pre-configured scope.",

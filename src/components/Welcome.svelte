@@ -11,8 +11,7 @@
   import NewProject from "./NewProject.svelte";
   import { session } from "../lib/session.svelte";
   import { phrases, t } from "../lib/i18n";
-
-  let starting = $state(false);
+  import { ui } from "../lib/ui.svelte";
 
   const OPEN_BIBLE = "https://www.open.bible/bibles";
 </script>
@@ -26,7 +25,7 @@
       <button type="button" class="btn primary tall" data-search-key="action:open-project" onclick={() => void session.choose()}>
         {t("openProjectEllipsis")}
       </button>
-      <button type="button" class="btn tall" data-search-key="action:new-project" onclick={() => (starting = true)}>
+      <button type="button" class="btn tall" data-search-key="action:new-project" onclick={() => (ui.newProject = true)}>
         {t("newProjectEllipsis")}
       </button>
     </div>
@@ -124,8 +123,9 @@
   </section>
 </div>
 
-{#if starting}
-  <NewProject onclose={() => (starting = false)} />
+<!-- In `ui` rather than here, so File › New Project in the menu bar can open it. -->
+{#if ui.newProject}
+  <NewProject onclose={() => (ui.newProject = false)} />
 {/if}
 
 <style>

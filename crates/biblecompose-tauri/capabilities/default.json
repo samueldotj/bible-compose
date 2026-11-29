@@ -41,6 +41,7 @@
     "allow-close-preview",
     "allow-open-in-editor",
     "allow-close-editor",
+    "allow-set-app-menu",
     "allow-open-url",
     "allow-presets",
     "allow-head-fields",

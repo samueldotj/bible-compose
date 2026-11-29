@@ -257,6 +257,19 @@ export interface FolderCheck {
 }
 
 /** A project the window has opened before (GUI-001). */
+/** One entry in a menu of the menu bar (`app_menu.rs`). */
+export type MenuEntry =
+  | { kind: "item"; id: string; label: string; accelerator?: string; enabled?: boolean }
+  | { kind: "separator" }
+  | { kind: "predefined"; name: string }
+  | { kind: "submenu"; label: string; items: MenuEntry[] };
+
+/** A menu on the menu bar. */
+export interface TopMenu {
+  label: string;
+  items: MenuEntry[];
+}
+
 export interface Recent {
   readonly root: string;
   /** The publication's name if its settings give one, else the folder's. */
@@ -429,6 +442,10 @@ export interface Backend {
   openInEditor(path: string): Promise<void>;
   /** The editor has closed: the window edits no book until the next one. */
   closeEditor(): Promise<void>;
+  /** Put up the window's menu bar, as described. */
+  setAppMenu(menus: TopMenu[]): Promise<void>;
+  /** A choice from the menu bar, by its id without the `app:` prefix. */
+  onAppMenu(handler: (id: string) => void): Promise<Unsubscribe>;
   /**
    * Asked before the window closes, so unsaved work in the editor can be
    * kept. The handler answers whether the window may close.
@@ -569,6 +586,8 @@ export const tauriBackend: Backend = {
     convertFileSrc(`${generation}_${page}_${Math.round(width)}`, "bcpdf"),
   openInEditor: (path) => invoke("open_in_editor", { path }),
   closeEditor: () => invoke("close_editor"),
+  setAppMenu: (menus) => invoke("set_app_menu", { menus }),
+  onAppMenu: async (handler) => listen<string>("app-menu", (event) => handler(event.payload)),
   onCloseRequested: async (handler) => {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     return getCurrentWindow().onCloseRequested(async (event) => {

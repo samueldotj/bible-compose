@@ -24,6 +24,8 @@ export const ui = $state<{
   fit: boolean;
   /** Whether the palette is open. */
   palette: boolean;
+  /** The new-project form on the start screen, open. */
+  newProject: boolean;
   /** The style the Styles section is showing, as its selector. */
   style: string | null;
   /** The template a click chose, awaiting Apply. */
@@ -40,6 +42,7 @@ export const ui = $state<{
   spread: true,
   fit: true,
   palette: false,
+  newProject: false,
   style: null,
   template: null,
   unit: "in",

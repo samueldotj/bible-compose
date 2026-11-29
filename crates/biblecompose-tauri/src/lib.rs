@@ -38,6 +38,7 @@ use tauri::{Emitter, Manager};
 /// diagnostic that explains it.
 const BUILD_EVENT: &str = "build";
 
+pub mod app_menu;
 mod download;
 pub mod editor;
 pub mod preview;
@@ -700,6 +701,15 @@ fn open_in_editor(
         "only the books of the open project can be opened for editing",
     )?;
     editor::open(&app, &path).map_err(|e| vec![WireDiagnostic::from(&e)])
+}
+
+/// Put up the window's menu bar, as the frontend describes it (`app_menu`).
+///
+/// `async` so it runs off the main thread: `Window::set_menu` on the main
+/// thread waits on the main thread, and the window stops answering.
+#[tauri::command]
+async fn set_app_menu(app: tauri::AppHandle, menus: Vec<app_menu::TopMenu>) -> Result<(), String> {
+    app_menu::install(&app, &menus).map_err(|e| e.to_string())
 }
 
 /// The editor has closed, so the window edits no book until the next one is
@@ -2286,6 +2296,8 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(preview::SCHEME, serve_page)
         .setup(|app| {
             app.manage(Arc::new(Session::default()));
+            // Choices from the menu bar, to the frontend that described it.
+            app_menu::forward(app.handle());
             app.manage(update::Pending::default());
             // What 0.3.0 to 0.4.3 unpacked to run the editor as a program.
             // Off the main thread: it is a directory delete nobody waits on.
@@ -2325,6 +2337,7 @@ pub fn run() {
             close_preview,
             open_in_editor,
             close_editor,
+            set_app_menu,
             open_url,
             presets,
             head_fields,
